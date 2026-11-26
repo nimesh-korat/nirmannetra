@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+db.sqlite3
+media/
+staticfiles/
+ml_models/stage_rf.joblib
+ml_models/risk_rf.joblib
+training_data/
+ml_models/*.pt
+.venv/
+.certs/

@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}{% load static %}
+{% block content %}
+<h4 class="fw-bold mb-0">Map · where photos must be taken and where they were taken</h4>
+<p class="small text-secondary">Rings = the point where each step's photos must be taken (site point, or start / middle / end of a road), with the allowed radius. Dots = actual photo GPS. A red dashed line joins a photo taken outside the radius to the point it should have been taken at. Click anything for details.</p>
+<form class="row g-2 mb-2" id="mapFilter">
+  {% if talukas|length > 1 %}<div class="col-md-2"><select name="taluka" class="form-select form-select-sm"><option value="">All talukas</option>{% for t in talukas %}<option>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+  {% if talatis %}<div class="col-md-3"><select name="talati" class="form-select form-select-sm"><option value="">All Talatis</option><option value="none">— not assigned —</option>{% for t in talatis %}<option value="{{ t.username }}">{{ t.get_full_name|default:t.username }} · {{ t.profile.taluka.name }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-md-2"><select name="status" class="form-select form-select-sm"><option value="">Any status</option><option value="flagged">AI flagged</option><option value="active">Awaiting review</option><option value="recapture">Re-take asked</option><option value="verified">Approved (next step due)</option><option value="closed">Completed</option></select></div>
+  <div class="col-md-2"><select name="days" class="form-select form-select-sm"><option value="">All photos</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+  <div class="col-md-2"><input name="work" value="{{ focus }}" class="form-control form-control-sm" placeholder="Site ID (BT-0342)"></div>
+  <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">Show</button></div>
+</form>
+<div class="nn-card p-1"><div id="map" class="nn-map"></div></div>
+<div class="small text-secondary mt-1" id="mapCount"></div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'core/map.js' %}"></script><script>
+const form = document.getElementById('mapFilter');
+const url = () => "{% url 'map_data' %}?" + new URLSearchParams(new FormData(form)).toString();
+let M;
+NNMap.planned(document.getElementById('map'), url(), {onLoad: d => document.getElementById('mapCount').textContent = `${d.sites.length} sites · ${d.photos.length} photos`}).then(m => M = m);
+form.onsubmit = e => { e.preventDefault(); M && M.reload(url()); };
+</script>{% endblock %}

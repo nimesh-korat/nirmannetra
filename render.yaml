@@ -1,0 +1,16 @@
+# Render Blueprint — New → Blueprint → pick this repo. Free web service.
+services:
+  - type: web
+    name: nirmaannetra
+    runtime: python
+    plan: free
+    buildCommand: ./build.sh
+    startCommand: gunicorn nirmaannetra.wsgi:application --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /accounts/login/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: NN_SECRET_KEY
+        generateValue: true
+      - key: NN_DEMO_WORKS
+        value: "20"

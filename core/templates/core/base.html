@@ -1,0 +1,69 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}NirmaanNetra AI{% endblock %} · Botad</title>
+<link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/bi/bootstrap-icons.min.css' %}">
+<link rel="stylesheet" href="{% static 'core/app.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<link rel="icon" href="{% static 'field/icon.svg' %}">
+<script src="{% static 'vendor/plotly.min.js' %}"></script>
+</head><body>
+<div class="nn-shell">
+  <nav class="nn-side">
+    <div class="nn-brand"><span class="logo">NN</span> NirmaanNetra AI</div>
+    <a href="{% url 'dashboard' %}" class="{% if active == 'overview' %}active{% endif %}"><i class="bi bi-grid-1x2"></i> Overview</a>
+    <a href="{% url 'review_queue' %}" class="{% if active == 'review' %}active{% endif %}"><i class="bi bi-check2-square"></i> Review photos {% if nav_review %}<span class="badge text-bg-danger">{{ nav_review }}</span>{% endif %}</a>
+    <a href="{% url 'site_map' %}" class="{% if active == 'map' %}active{% endif %}"><i class="bi bi-geo-alt"></i> Map</a>
+    <a href="{% url 'works' %}" class="{% if active == 'works' %}active{% endif %}"><i class="bi bi-journal-text"></i> Sites &amp; works</a>
+    {% if nav_can_manage %}<a href="{% url 'users' %}" class="{% if active == 'users' %}active{% endif %}"><i class="bi bi-people"></i> {% if nav_role == 'TDO' %}Talatis{% else %}Users{% endif %}</a>{% endif %}
+    <a href="{% url 'notifications' %}" class="{% if active == 'notifications' %}active{% endif %}"><i class="bi bi-bell"></i> Notifications {% if nav_unread %}<span class="badge text-bg-warning">{{ nav_unread }}</span>{% endif %}</a>
+    <a href="{% url 'audit' %}" class="{% if active == 'audit' %}active{% endif %}"><i class="bi bi-shield-check"></i> Audit log</a>
+    <a href="{% url 'reports' %}" class="{% if active == 'reports' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Reports / CSV</a>
+    <div class="foot">
+      <div class="text-white fw-semibold">{{ nav_role }}{% if nav_taluka %} · {{ nav_taluka }}{% else %} · Botad district{% endif %}</div>
+      {% if nav_taluka %}Your taluka's sites only{% else %}All talukas: Botad · Barwala · Gadhada · Ranpur{% endif %}<br>
+      Signed in as <b>{{ user.username }}</b><br>
+      <form method="post" action="{% url 'logout' %}" class="mt-1">{% csrf_token %}<button class="btn btn-sm btn-outline-light py-0">Sign out</button></form>
+    </div>
+  </nav>
+  <main class="nn-main">
+    <div class="nn-topbar d-flex align-items-center gap-2 mb-2">
+      <div class="dropdown d-lg-none">
+        <button class="btn btn-sm btn-dark" data-bs-toggle="dropdown" aria-label="menu"><i class="bi bi-list"></i></button>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{% url 'dashboard' %}">Overview</a></li><li><a class="dropdown-item" href="{% url 'review_queue' %}">Review photos ({{ nav_review }})</a></li>
+          <li><a class="dropdown-item" href="{% url 'site_map' %}">Map</a></li><li><a class="dropdown-item" href="{% url 'works' %}">Sites &amp; works</a></li>
+          {% if nav_can_manage %}<li><a class="dropdown-item" href="{% url 'users' %}">{% if nav_role == 'TDO' %}Talatis{% else %}Users{% endif %}</a></li>{% endif %}
+          <li><a class="dropdown-item" href="{% url 'notifications' %}">Notifications</a></li>
+          <li><a class="dropdown-item" href="{% url 'audit' %}">Audit log</a></li><li><a class="dropdown-item" href="{% url 'reports' %}">Reports / CSV</a></li></ul>
+      </div>
+      <span class="fw-bold d-lg-none">NirmaanNetra AI</span>
+      <div class="dropdown ms-auto">
+        <button class="btn btn-sm btn-light border position-relative" data-bs-toggle="dropdown" aria-label="notifications"><i class="bi bi-bell"></i>{% if nav_unread %}<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger">{{ nav_unread }}</span>{% endif %}</button>
+        <div class="dropdown-menu dropdown-menu-end p-0" style="width:360px">
+          <div class="px-3 py-2 border-bottom d-flex justify-content-between"><b class="small">Notifications</b><a class="small" href="{% url 'notifications' %}">See all</a></div>
+          {% for n in nav_notes %}<a class="dropdown-item small py-2 border-bottom text-wrap {% if not n.read_at %}bg-light fw-semibold{% endif %}" href="{% url 'notification_open' n.pk %}">
+            <span class="text-{% if n.level == 'danger' %}danger{% elif n.level == 'warning' %}warning{% elif n.level == 'success' %}success{% else %}primary{% endif %}">●</span> {{ n.title }}
+            <div class="text-secondary fw-normal" style="font-size:.75rem">{{ n.created_at|timesince }} ago</div></a>
+          {% empty %}<div class="small text-secondary p-3">No notifications yet.</div>{% endfor %}
+        </div>
+      </div>
+      <div class="dropdown">
+        <button class="btn btn-sm btn-light border dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> {{ user.get_full_name|default:user.username }}</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><span class="dropdown-item-text small text-secondary">{{ user.username }} · {{ nav_role }}{% if nav_taluka %} · {{ nav_taluka }}{% endif %}</span></li>
+          <li><a class="dropdown-item" href="{% url 'profile' %}"><i class="bi bi-person-gear"></i> My profile &amp; password</a></li>
+          {% if user.is_superuser %}<li><a class="dropdown-item" href="/admin/"><i class="bi bi-gear"></i> Admin</a></li>{% endif %}
+          <li><hr class="dropdown-divider"></li>
+          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> Sign out</button></form></li>
+        </ul>
+      </div>
+    </div>
+    {% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} py-2">{{ m }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body></html>

@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center"><h4 class="fw-bold m-0">Review photo sets</h4>
+<div class="btn-group btn-group-sm"><a href="?" class="btn btn-outline-secondary {% if not f %}active{% endif %}">All ({{ rows|length }})</a><a href="?f=flagged" class="btn btn-outline-danger {% if f == 'flagged' %}active{% endif %}">AI flagged</a><a href="?f=pass" class="btn btn-outline-success {% if f == 'pass' %}active{% endif %}">AI passed</a></div></div>
+<p class="small text-secondary">Each set = 3 photos (three sides of the site) for one step. Approve the whole set, or tick only the photo(s) that must be re-taken and write what to fix. The Talati's next step unlocks only after approval. AI-flagged sets are listed first.</p>
+{% for s, ps in rows %}
+<div class="nn-card mb-2"><div class="row g-2 align-items-center">
+  <div class="col-lg-3"><a href="{% url 'review_detail' s.pk %}" class="fw-bold">{{ s.work.work_id }} · {{ s.label }}</a>
+    <div class="small">{{ s.work.title }}, {{ s.work.village.name }} · {{ s.work.village.taluka.name }}</div>
+    <div class="small text-secondary">Talati {{ s.work.assigned_to.get_full_name|default:"—" }} · {{ s.submitted_at|timesince }} ago{% if s.round > 1 %} · <span class="badge text-bg-warning">re-take round {{ s.round }}</span>{% endif %}</div>
+    <div class="small">Step {{ s.seq|add:1 }} of 14</div></div>
+  <div class="col-lg-6"><div class="d-flex gap-2">{% for p, v, th in ps %}<div class="position-relative" style="flex:1"><img src="{{ th }}" style="width:100%;height:96px;object-fit:cover;border-radius:6px;{% if v.decision == 'flagged' %}outline:3px solid #c62828{% endif %}">
+    <span class="badge {% if v.decision == 'flagged' %}text-bg-danger{% else %}text-bg-success{% endif %} position-absolute top-0 start-0 m-1">{{ p.side }} · {% if v.decision == 'flagged' %}⚠{% else %}✓{% endif %} {{ v.confidence|floatformat:2 }}</span></div>{% endfor %}</div>
+    {% for p, v, th in ps %}{% if v.reasons %}<div class="small text-danger">Side {{ p.side }}: {{ v.reasons.0|truncatechars:110 }}</div>{% endif %}{% endfor %}</div>
+  <div class="col-lg-3 text-end">{% if s.ai_flagged %}<span class="badge text-bg-danger mb-1">AI flagged</span>{% else %}<span class="badge text-bg-success mb-1">AI checks passed</span>{% endif %}<br>
+    <a href="{% url 'review_detail' s.pk %}" class="btn btn-sm btn-primary">Review set →</a></div>
+</div></div>
+{% empty %}<div class="nn-card text-center text-secondary p-4">Nothing waiting for review. 🎉</div>{% endfor %}
+{% if recap %}<h6 class="fw-bold mt-4">Waiting for the Talati to re-take</h6>
+<div class="nn-card p-0"><table class="table table-sm mb-0"><thead class="table-light"><tr><th>Site</th><th>Step</th><th>Instruction</th><th>By</th><th>When</th></tr></thead><tbody>
+{% for s in recap %}<tr><td><a href="{% url 'work_detail' s.work.work_id %}">{{ s.work.work_id }}</a> · {{ s.work.assigned_to.get_full_name|default:"—" }}</td><td>{{ s.label }}</td><td class="small">{{ s.instruction }}</td><td class="small">{{ s.reviewed_by.get_full_name|default:s.reviewed_by.username }}</td><td class="small">{{ s.reviewed_at|timesince }} ago</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% endblock %}

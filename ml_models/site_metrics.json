@@ -1,0 +1,95 @@
+{
+  "holdout_accuracy": 0.969,
+  "site_photos_accepted": 0.969,
+  "non_site_rejected": 0.967,
+  "by_source": {
+    "coco": 0.87,
+    "crack": 1.0,
+    "home": 0.99,
+    "inet": 0.96,
+    "pill": 1.0,
+    "pkg": 1.0,
+    "ppe": 0.96,
+    "sig": 1.0,
+    "synth": 1.0,
+    "wild": 1.0
+  },
+  "never_seen_devices": {
+    "cellular telephone": {
+      "p_site": 0.02,
+      "rejected": true
+    },
+    "computer keyboard": {
+      "p_site": 0.17,
+      "rejected": true
+    },
+    "desktop computer": {
+      "p_site": 0.01,
+      "rejected": true
+    },
+    "home theater": {
+      "p_site": 0.05,
+      "rejected": true
+    },
+    "iPod": {
+      "p_site": 0.05,
+      "rejected": true
+    },
+    "laptop": {
+      "p_site": 0.04,
+      "rejected": true
+    },
+    "modem": {
+      "p_site": 0.04,
+      "rejected": true
+    },
+    "monitor": {
+      "p_site": 0.39,
+      "rejected": true
+    },
+    "mouse": {
+      "p_site": 0.04,
+      "rejected": true
+    },
+    "notebook": {
+      "p_site": 0.32,
+      "rejected": true
+    },
+    "photocopier": {
+      "p_site": 0.08,
+      "rejected": true
+    },
+    "printer": {
+      "p_site": 0.03,
+      "rejected": true
+    },
+    "projector": {
+      "p_site": 0.06,
+      "rejected": true
+    },
+    "remote control": {
+      "p_site": 0.08,
+      "rejected": true
+    },
+    "screen": {
+      "p_site": 0.11,
+      "rejected": true
+    },
+    "space bar": {
+      "p_site": 0.12,
+      "rejected": true
+    },
+    "television": {
+      "p_site": 0.02,
+      "rejected": true
+    },
+    "typewriter keyboard": {
+      "p_site": 0.09,
+      "rejected": true
+    },
+    "web site": {
+      "p_site": 0.02,
+      "rejected": true
+    }
+  }
+}

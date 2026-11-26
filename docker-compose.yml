@@ -1,0 +1,18 @@
+# Pilot stack: Django (gunicorn) + PostgreSQL
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_DB: nirmaannetra, POSTGRES_USER: nirmaannetra, POSTGRES_PASSWORD: change-me }
+    volumes: [pgdata:/var/lib/postgresql/data]
+  web:
+    build: .
+    environment:
+      NN_DB_ENGINE: postgres
+      NN_DB_HOST: db
+      NN_DB_PASSWORD: change-me
+      NN_DEBUG: "0"
+      NN_SECRET_KEY: change-me-long-random
+    ports: ["8000:8000"]
+    volumes: [media:/app/media, models:/app/ml_models]
+    depends_on: [db]
+volumes: { pgdata: {}, media: {}, models: {} }

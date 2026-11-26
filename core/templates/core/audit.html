@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block content %}<div class="d-flex justify-content-between"><h4 class="fw-bold">Audit log</h4><a class="btn btn-sm btn-outline-secondary" href="{% url 'export_csv' 'audit' %}">Export CSV</a></div>
+<p class="small text-secondary">Append-only record of every upload, verification, officer decision, alert and export — the evidence trail for audit &amp; vigilance.</p>
+<form class="mb-2 d-flex gap-2"><select name="event" class="form-select form-select-sm" style="max-width:220px" onchange="this.form.submit()">
+<option value="">All events</option><option value="photo_uploaded" {% if ev == 'photo_uploaded' %}selected{% endif %}>Uploads</option><option value="verified" {% if ev == 'verified' %}selected{% endif %}>Verifications</option>
+<option value="decision" {% if ev == 'decision' %}selected{% endif %}>Officer decisions</option><option value="alert" {% if ev == 'alert' %}selected{% endif %}>Alerts</option></select></form>
+<div class="nn-card p-0"><table class="table table-sm mb-0"><thead class="table-light"><tr><th>Time</th><th>Event</th><th>Work</th><th>User</th><th>Detail</th><th>IP</th></tr></thead><tbody>
+{% for l in logs %}<tr><td class="small text-nowrap">{{ l.at|date:"d M Y H:i:s" }}</td><td><code>{{ l.event }}</code></td><td>{% if l.work %}<a href="{% url 'work_detail' l.work.work_id %}">{{ l.work.work_id }}</a>{% endif %}</td><td>{{ l.user.username|default:"system" }}</td><td class="small">{{ l.detail|truncatechars:160 }}</td><td class="small">{{ l.ip|default:"" }}</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "core/base.html" %}
+{% block content %}
+<a href="{% url 'review_queue' %}" class="small">← Review queue{% if remaining %} ({{ remaining }} more){% endif %}</a>
+<div class="d-flex justify-content-between align-items-start mb-2">
+  <div><h4 class="fw-bold mb-0">{{ work.work_id }} · {{ sub.label }} <span class="text-secondary fs-6">step {{ sub.seq|add:1 }} of 14</span></h4>
+  <div class="small text-secondary">{{ work.title }} · {{ work.village.name }}, {{ work.village.taluka.name }} · {{ work.scheme.code }} · Talati <b>{{ work.assigned_to.get_full_name|default:"—" }}</b> ({{ work.assigned_to.profile.phone }}) · submitted {{ sub.submitted_at|date:"d M Y H:i" }}{% if sub.round > 1 %} · <span class="badge text-bg-warning">re-take round {{ sub.round }}</span>{% endif %}</div></div>
+  <div class="text-end"><span class="status-pill st-{% if sub.status == 'pending' %}active{% elif sub.status == 'approved' %}verified{% else %}recapture{% endif %} fs-6">{{ sub.get_status_display }}</span>
+  <div class="small mt-1"><a href="{% url 'site_map' %}?work={{ work.work_id }}"><i class="bi bi-geo-alt"></i> See on map</a> · <a href="{% url 'work_detail' work.work_id %}">Site page</a></div></div>
+</div>
+{% if sub.status == 'recapture' %}<div class="alert alert-warning py-2"><b>Re-take requested</b> by {{ sub.reviewed_by.get_full_name|default:sub.reviewed_by.username }}: {{ sub.instruction }}</div>{% endif %}
+<form method="post" id="reviewForm">{% csrf_token %}
+<div class="row g-3">
+{% for p, v in photos %}
+<div class="col-lg-4"><div class="set-photo {% if v.decision == 'flagged' %}bad{% endif %}">
+  <div class="d-flex justify-content-between align-items-center mb-1"><b>Side {{ p.side }}</b>
+    {% if can_review %}<label class="form-check-label small text-danger fw-semibold"><input type="checkbox" name="sides" value="{{ p.side }}" class="form-check-input me-1" {% if v.decision == 'flagged' %}checked{% endif %}>Re-take this photo</label>{% elif p.officer_flag %}<span class="badge text-bg-warning">re-take asked</span>{% endif %}</div>
+  <a href="{{ p.image.url }}" target="_blank"><img src="{{ p.image.url }}" alt=""></a>
+  <div class="small mt-1">{{ p.captured_at|date:"d M H:i" }} · GPS ±{{ p.gps_accuracy_m|floatformat:0 }} m · {% if v.distance_m is not None %}<b class="{% if v.location_ok %}text-success{% else %}text-danger{% endif %}">{{ v.distance_m|floatformat:0 }} m from target</b>{% endif %}</div>
+  <div class="mt-1 d-flex justify-content-between"><span class="score {% if v.decision == 'flagged' %}low{% else %}high{% endif %}">{{ v.confidence|floatformat:2 }}</span>
+    <span class="small">{% if not v.scene_ok %}<span class="text-danger">AI sees: {% for l, c in v.scene_labels|slice:":1" %}{{ l }}{% endfor %}</span> · {% endif %}AI stage {{ v.get_ai_stage_display|default:"—" }}</span></div>
+  {% for name, ok, detail in v.checks %}<div class="mini-check {% if not ok %}text-danger fw-semibold{% else %}text-secondary{% endif %}">{% if ok %}✓{% else %}✗{% endif %} <span class="text-capitalize">{% if name == 'scene' %}site?{% else %}{{ name }}{% endif %}</span>: <span>{{ detail|truncatechars:95 }}</span></div>{% endfor %}
+</div></div>
+{% endfor %}
+</div>
+{% if can_review %}
+<div class="nn-card mt-3">
+  <h6>Your decision</h6>
+  <textarea name="instruction" id="instruction" class="form-control mb-2" rows="2" placeholder="Instruction for the Talati — compulsory when asking for a re-take. e.g. 'Side 2 is blurry and taken from the road. Stand inside the pond area and take it again in daylight.'"></textarea>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <button name="action" value="approve" class="btn btn-success"><i class="bi bi-check2-all"></i> Approve all 3 photos</button>
+    <button name="action" value="recapture" class="btn btn-warning" id="recapBtn"><i class="bi bi-camera"></i> Ask to re-take ticked photo(s)</button>
+    <div class="form-check ms-2"><input class="form-check-input" type="checkbox" name="then" value="next" id="thenNext" checked><label class="form-check-label small" for="thenNext">then open the next set</label></div>
+  </div>
+  <div class="small text-secondary mt-2">Approving unlocks the next step for the Talati: <b>{% with n=sub.seq|add:1 %}step {{ n|add:1 }}{% endwith %}</b>. Re-take keeps the good photos; the Talati re-takes only the ticked ones. Both are logged in the audit trail and sent to the Talati as a notification.</div>
+  <div class="alert alert-danger py-1 small mt-2 d-none" id="recapErr"></div>
+</div>
+{% endif %}
+</form>
+{% if replaced %}<div class="nn-card mt-3"><h6>Earlier (replaced) photos of this step</h6><div class="d-flex gap-2 flex-wrap">{% for p in replaced %}<a href="{{ p.image.url }}" target="_blank" title="side {{ p.side }} · {{ p.uploaded_at|date:'d M H:i' }}"><img src="{{ p.image.url }}" style="height:80px;border-radius:6px;opacity:.75"></a>{% endfor %}</div></div>{% endif %}
+{% if history %}<div class="nn-card mt-3"><h6>Decisions on this step</h6>{% for a in history %}<div class="small">{{ a.created_at|date:"d M H:i" }} · <b>{{ a.get_action_display }}</b> by {{ a.officer.get_full_name|default:a.officer.username }}{% if a.reason %} — {{ a.reason }}{% endif %}</div>{% endfor %}</div>{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+const f = document.getElementById('reviewForm');
+if (f) f.addEventListener('submit', (e) => {
+  const btn = e.submitter; if (!btn) return;
+  if (btn.value === 'approve') { const t = f.querySelectorAll('input[name=sides]:checked').length;
+    if (t && !confirm(`${t} photo(s) are ticked for re-take. Approve all 3 anyway?`)) e.preventDefault(); return; }
+  if (btn.value !== 'recapture') return;
+  const ticked = f.querySelectorAll('input[name=sides]:checked').length, instr = document.getElementById('instruction').value.trim();
+  const err = document.getElementById('recapErr');
+  if (!ticked || instr.length < 5) { e.preventDefault(); err.classList.remove('d-none');
+    err.textContent = !ticked ? 'Tick the photo(s) that must be re-taken.' : 'Write an instruction for the Talati (compulsory) — what is wrong and how to fix it.';
+    if (ticked) document.getElementById('instruction').focus(); }
+});
+</script>{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block content %}<h4 class="fw-bold">Reports &amp; exports</h4>
+<div class="row g-3"><div class="col-lg-7"><div class="nn-card"><h6>Pilot KPIs (from the synopsis) — live from this database</h6>{{ kpi|safe }}
+<div class="small text-secondary">Planted-error and labelled-stage figures come from the demo seed's test photos; the stage model is bootstrapped on synthetic scenes, so real-photo accuracy must be measured during the pilot.</div></div></div>
+<div class="col-lg-5"><div class="nn-card"><h6>Taluka × status (Pandas pivot)</h6>{{ pivot|safe }}</div>
+<div class="nn-card mt-3"><h6>CSV exports</h6>
+<a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'export_csv' 'works' %}">Works</a>
+<a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'export_csv' 'verifications' %}">Verifications</a>
+<a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'export_csv' 'kpi' %}">KPI report</a>
+<a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'export_csv' 'audit' %}">Audit log</a></div>
+<div class="nn-card mt-3 small"><h6>Model metrics</h6>{% for k, v in metrics.items %}<div>{{ k }}: <b>{{ v }}</b></div>{% endfor %}</div></div></div>{% endblock %}

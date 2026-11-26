@@ -1,0 +1,40 @@
+{% extends "core/base.html" %}
+{% block content %}
+<a href="{% url 'users' %}" class="small">← Users</a>
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h4 class="fw-bold m-0">{{ target.get_full_name|default:target.username }} <span class="badge text-bg-primary align-middle fs-6">{{ p.role }}</span>{% if p.taluka %} <span class="text-secondary fs-6">· {{ p.taluka.name }}</span>{% endif %}</h4>
+  {% if target.is_active %}<span class="status-pill st-verified">active</span>{% else %}<span class="status-pill st-closed">deactivated</span>{% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="nn-card"><h6>Details</h6>
+    <form method="post" class="row g-2">{% csrf_token %}<input type="hidden" name="action" value="save">
+      <div class="col-6"><label class="form-label small mb-0">Username</label><input name="username" class="form-control form-control-sm" value="{{ target.username }}" required></div>
+      {% if not is_tdo %}<div class="col-6"><label class="form-label small mb-0">Role</label><select name="role" class="form-select form-select-sm">{% for k, l in role_choices %}<option value="{{ k }}" {% if p.role == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="col-6"><label class="form-label small mb-0">Taluka</label><select name="taluka" class="form-select form-select-sm" {% if is_tdo %}disabled{% endif %}><option value="">—</option>{% for t in talukas %}<option value="{{ t.pk }}" {% if p.taluka_id == t.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>
+      <div class="col-6"><label class="form-label small mb-0">First name</label><input name="first_name" value="{{ target.first_name }}" class="form-control form-control-sm" required></div>
+      <div class="col-6"><label class="form-label small mb-0">Last name</label><input name="last_name" value="{{ target.last_name }}" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small mb-0">Mobile</label><input name="phone" value="{{ p.phone }}" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small mb-0">Designation / village</label><input name="designation" value="{{ p.designation }}" class="form-control form-control-sm"></div>
+      <div class="col-12"><label class="form-label small mb-0">Email</label><input name="email" value="{{ target.email }}" class="form-control form-control-sm"></div>
+      <div class="col-12"><button class="btn btn-sm btn-primary">Save details</button>
+      {% if p.role == 'TALATI' %}<span class="small text-secondary ms-2">Changing a Talati's taluka unassigns their sites in the old taluka.</span>{% endif %}</div>
+    </form></div>
+    <div class="nn-card mt-3"><h6>Password &amp; access</h6>
+      <form method="post" class="d-flex gap-2 mb-2">{% csrf_token %}<input type="hidden" name="action" value="password">
+        <input name="new_password" class="form-control form-control-sm" placeholder="New password (min 6)" minlength="6" required><button class="btn btn-sm btn-outline-primary text-nowrap">Reset password</button></form>
+      <form method="post">{% csrf_token %}{% if target.is_active %}<input type="hidden" name="action" value="deactivate"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-person-x"></i> Deactivate (can't sign in)</button>{% else %}<input type="hidden" name="action" value="activate"><button class="btn btn-sm btn-success"><i class="bi bi-person-check"></i> Re-activate</button>{% endif %}</form>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    {% if p.role == 'TALATI' %}<div class="nn-card"><h6>Assigned sites ({{ works|length }})</h6>
+      {% if works %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="move_works">
+      <table class="table table-sm align-middle"><thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.wk').forEach(c=>c.checked=this.checked)"></th><th>Site</th><th>Village</th><th>Status</th></tr></thead><tbody>
+      {% for w in works %}<tr><td><input type="checkbox" name="work" value="{{ w.pk }}" class="wk"></td><td><a href="{% url 'work_detail' w.work_id %}">{{ w.work_id }}</a> {{ w.title }}</td><td>{{ w.village.name }}</td><td><span class="status-pill st-{{ w.status }}">{{ w.get_status_display }}</span></td></tr>{% endfor %}</tbody></table>
+      <div class="d-flex gap-2"><select name="to" class="form-select form-select-sm"><option value="">— unassign —</option>{% for t in other_talatis %}<option value="{{ t.pk }}">{{ t.get_full_name|default:t.username }} ({{ t.username }})</option>{% endfor %}</select>
+      <button class="btn btn-sm btn-warning text-nowrap">Move selected (none ticked = all)</button></div></form>
+      {% else %}<p class="small text-secondary">No sites assigned. Assign sites from the <a href="{% url 'works' %}?talati=none">Sites register</a>.</p>{% endif %}
+    </div>{% elif p.role == 'TDO' %}<div class="nn-card small"><h6>Taluka</h6>{{ target.get_full_name|default:target.username }} manages <b>{{ p.taluka.name }}</b>: sees only its sites, adds sites, assigns them to its Talatis and reviews its flags.</div>{% endif %}
+    <div class="nn-card mt-3"><h6>Recent activity</h6>{% for l in audit %}<div class="small text-secondary">{{ l.at|date:"d M H:i" }} · <code>{{ l.event }}</code> · {{ l.detail|truncatechars:80 }}</div>{% empty %}<span class="small text-secondary">None yet</span>{% endfor %}</div>
+  </div>
+</div>
+{% endblock %}

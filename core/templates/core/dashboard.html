@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}{% load static %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div><h4 class="fw-bold mb-0">{% if nav_taluka %}{{ nav_taluka }} taluka · rural works verification{% else %}Rural works verification · Botad district{% endif %}</h4>
+  <div class="text-secondary small">Talatis upload each step as a set of 3 photos · AI checks every photo · you approve or ask for a re-take · the next step unlocks after approval.</div></div>
+  <div class="text-end small text-secondary">{{ now|date:"D, d M Y · H:i" }}<br><b>{{ nav_role }} login{% if nav_taluka %} · {{ nav_taluka }}{% endif %}</b></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><a href="{% url 'review_queue' %}" class="text-reset text-decoration-none"><div class="nn-card kpi amber"><div class="label">Sets to review</div><div class="value">{{ kpi.awaiting }}</div><div class="sub">{{ kpi.ai_flagged }} flagged by AI</div></div></a></div>
+  <div class="col-6 col-lg"><div class="nn-card kpi red"><div class="label">Re-take requested</div><div class="value">{{ kpi.recapture }}</div><div class="sub">waiting for Talati</div></div></div>
+  <div class="col-6 col-lg"><a href="{% url 'works' %}" class="text-reset text-decoration-none"><div class="nn-card kpi"><div class="label">Sites</div><div class="value">{{ kpi.works }}</div><div class="sub">{% if kpi.unassigned %}<span class="text-warning fw-semibold">{{ kpi.unassigned }} not assigned</span>{% else %}all assigned{% endif %}</div></div></a></div>
+  <div class="col-6 col-lg"><div class="nn-card kpi green"><div class="label">Completed</div><div class="value">{{ kpi.closed }}</div><div class="sub">all 14 steps approved</div></div></div>
+  <div class="col-6 col-lg"><div class="nn-card kpi"><div class="label">Photos this week</div><div class="value">{{ kpi.photos_week }}</div><div class="sub">{{ kpi.valid_pct }}% valid GPS &amp; time</div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="nn-card p-2"><div class="d-flex justify-content-between px-1"><h6 class="mb-1">Map · where photos must be taken vs where they were taken</h6><a class="small" href="{% url 'site_map' %}">Full map →</a></div>
+    <div id="dmap" style="height:400px;border-radius:8px"></div></div></div>
+  <div class="col-lg-5"><div class="nn-card h-100"><div class="d-flex justify-content-between"><h6>Review next</h6><a class="small" href="{% url 'review_queue' %}">All →</a></div>
+    {% for s in queue %}<a href="{% url 'review_detail' s.pk %}" class="flag-row text-decoration-none text-reset">
+      <div class="d-flex gap-1">{% for th in s.thumbs %}<img src="{{ th }}" style="width:44px;height:40px">{% endfor %}</div>
+      <div class="flex-grow-1 min-w-0"><div class="fw-semibold small">{{ s.work.work_id }} · {{ s.label }}</div><div class="small text-secondary text-truncate">{{ s.work.village.name }} · {{ s.work.assigned_to.get_full_name|default:"—" }}</div></div>
+      <div class="text-end">{% if s.ai_flagged %}<span class="badge text-bg-danger">AI ⚠</span>{% else %}<span class="badge text-bg-success">AI ✓</span>{% endif %}<div class="small">{{ s.ai_confidence|floatformat:2 }}</div></div></a>
+    {% empty %}<p class="small text-secondary">Nothing waiting. 🎉</p>{% endfor %}</div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-5"><div class="nn-card h-100"><h6>Sites by current stage</h6>{{ stage_chart|safe }}</div></div>
+  <div class="col-lg-3"><div class="nn-card h-100"><h6>Decisions this week</h6>
+    <div class="row g-2 text-center"><div class="col-6"><div class="p-2 rounded" style="background:#dcf3e6"><div class="fs-3 fw-bold text-success">{{ decisions.approved }}</div><div class="small">sets approved</div></div></div>
+    <div class="col-6"><div class="p-2 rounded" style="background:#fff1d6"><div class="fs-3 fw-bold" style="color:#9a5d00">{{ decisions.recapture }}</div><div class="small">re-takes asked</div></div></div></div>
+    {% if decisions.agreement is not None %}<div class="small text-secondary mt-2">Your decisions agreed with the AI <b>{{ decisions.agreement }}%</b> of the time.</div>{% endif %}</div></div>
+  <div class="col-lg-4"><div class="nn-card h-100"><div class="d-flex justify-content-between"><h6>Notifications</h6><a class="small" href="{% url 'notifications' %}">All →</a></div>
+    {% for n in notes %}<a href="{% url 'notification_open' n.pk %}" class="d-block small mb-2 border-start border-3 ps-2 text-reset text-decoration-none border-{% if n.level == 'warning' %}warning{% elif n.level == 'success' %}success{% elif n.level == 'danger' %}danger{% else %}primary{% endif %} {% if not n.read_at %}fw-semibold{% endif %}">{{ n.title }}<div class="text-secondary fw-normal" style="font-size:.72rem">{{ n.created_at|timesince }} ago</div></a>
+    {% empty %}<p class="small text-secondary">None yet.</p>{% endfor %}</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'core/map.js' %}"></script><script>NNMap.planned(document.getElementById('dmap'), "{% url 'map_data' %}?days=30", {scroll: false});</script>{% endblock %}

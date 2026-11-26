@@ -1,0 +1,45 @@
+{% extends "core/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-1">
+  <h4 class="fw-bold m-0">{% if is_tdo %}Talatis of {{ my_taluka.name }}{% else %}Users{% endif %}</h4>
+  <button class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#newuser"><i class="bi bi-person-plus"></i> Add {% if is_tdo %}Talati{% else %}user{% endif %}</button>
+</div>
+<p class="small text-secondary">{% if is_tdo %}Create Talati accounts for your taluka, reset passwords, deactivate staff who leave, and move their sites to another Talati.{% else %}Create and manage TDOs (one per taluka), Talatis and read-only Audit users. Users are deactivated, never deleted — their photos and decisions stay in the audit trail.{% endif %}</p>
+
+<div class="collapse mb-3" id="newuser"><div class="nn-card"><form method="post" action="{% url 'user_create' %}" class="row g-2">{% csrf_token %}
+  {% if not is_tdo %}<div class="col-md-2"><label class="form-label small mb-0">Role</label><select name="role" class="form-select form-select-sm" id="newRole">{% for k, l in role_choices %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-md-2"><label class="form-label small mb-0">Taluka</label><select name="taluka" class="form-select form-select-sm" id="newTaluka">{% for t in talukas %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label small mb-0">First name *</label><input name="first_name" class="form-control form-control-sm" required></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Last name</label><input name="last_name" class="form-control form-control-sm"></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Mobile</label><input name="phone" class="form-control form-control-sm" inputmode="tel" pattern="[0-9+ ]{10,15}"></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Designation / village</label><input name="designation" class="form-control form-control-sm" placeholder="Talati, Ugamedi"></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Username *</label><input name="username" class="form-control form-control-sm" required placeholder="talati_ugamedi"></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Password * (min 6)</label><input name="password" class="form-control form-control-sm" required minlength="6"></div>
+  <div class="col-md-2"><label class="form-label small mb-0">Email</label><input name="email" type="email" class="form-control form-control-sm"></div>
+  <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100">Create</button></div>
+</form></div></div>
+
+<form class="row g-2 mb-2">
+  <div class="col-md-3"><input name="q" value="{{ f.q }}" class="form-control form-control-sm" placeholder="Search name, username, mobile"></div>
+  {% if not is_tdo %}<div class="col-md-2"><select name="role" class="form-select form-select-sm"><option value="">All roles</option>{% for k, l in role_choices %}<option value="{{ k }}" {% if f.role == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><select name="taluka" class="form-select form-select-sm"><option value="">All talukas</option>{% for t in all_talukas %}<option {% if f.taluka == t.name %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-md-2"><select name="state" class="form-select form-select-sm"><option value="">Active</option><option value="inactive" {% if f.state == 'inactive' %}selected{% endif %}>Deactivated</option><option value="all" {% if f.state == 'all' %}selected{% endif %}>All</option></select></div>
+  <div class="col-md-1"><button class="btn btn-sm btn-outline-secondary w-100">Filter</button></div>
+</form>
+<div class="nn-card p-0"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>Name</th><th>Username</th><th>Role</th><th>Taluka</th><th>Mobile</th><th>Responsibility</th><th>Status</th><th></th></tr></thead><tbody>
+{% for u, info in rows %}<tr class="{% if not u.is_active %}text-secondary{% endif %}">
+  <td class="fw-semibold">{{ u.get_full_name|default:u.username }}<div class="small text-secondary fw-normal">{{ u.profile.designation }}</div></td>
+  <td><code>{{ u.username }}</code></td>
+  <td><span class="badge {% if u.profile.role == 'TDO' %}text-bg-primary{% elif u.profile.role == 'AUDIT' %}text-bg-secondary{% else %}text-bg-info{% endif %}">{{ u.profile.role }}</span></td>
+  <td>{{ u.profile.taluka.name|default:"—" }}</td><td class="small">{{ u.profile.phone }}</td>
+  <td class="small">{% if u.profile.role == 'TALATI' %}<a href="{% url 'works' %}?talati={{ u.username }}">{{ info }}</a>{% else %}{{ info }}{% endif %}</td>
+  <td>{% if u.is_active %}<span class="status-pill st-verified">active</span>{% else %}<span class="status-pill st-closed">deactivated</span>{% endif %}</td>
+  <td><a href="{% url 'user_edit' u.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i> Edit</a></td>
+</tr>{% empty %}<tr><td colspan="8" class="text-center text-secondary p-4">No users yet — add one above.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}
+{% block scripts %}<script>
+const r=document.getElementById('newRole'), t=document.getElementById('newTaluka');
+if(r){const f=()=>{t.disabled = r.value==='AUDIT';}; r.onchange=f; f();}
+</script>{% endblock %}

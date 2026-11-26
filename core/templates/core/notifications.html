@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center"><h4 class="fw-bold m-0">Notifications</h4>
+<form method="post">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Mark all read</button></form></div>
+<p class="small text-secondary">New photo sets to review, AI flags, sites and Talatis added, re-takes done, completed sites.</p>
+<div class="nn-card p-0">{% for n in items %}
+<a href="{% url 'notification_open' n.pk %}" class="d-flex gap-3 p-3 border-bottom text-reset text-decoration-none {% if not n.read_at %}bg-light{% endif %}">
+  <span class="fs-5 text-{% if n.level == 'warning' %}warning{% elif n.level == 'success' %}success{% elif n.level == 'danger' %}danger{% else %}primary{% endif %}"><i class="bi {% if n.kind == 'submitted' %}bi-images{% elif n.kind == 'ai_flagged' %}bi-exclamation-triangle{% elif n.kind == 'closed' %}bi-check-circle{% elif n.kind == 'user_added' %}bi-person-plus{% else %}bi-bell{% endif %}"></i></span>
+  <div class="flex-grow-1"><div class="{% if not n.read_at %}fw-bold{% endif %}">{{ n.title }}</div><div class="small text-secondary">{{ n.body }}</div></div>
+  <div class="small text-secondary text-nowrap">{{ n.created_at|date:"d M H:i" }}</div></a>
+{% empty %}<div class="p-4 text-center text-secondary">No notifications yet.</div>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2"><h4 class="fw-bold m-0">Sites &amp; works</h4>
+{% if can_add %}<div class="d-flex gap-2"><button class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#newvillage"><i class="bi bi-plus"></i> Add village</button>
+<a href="{% url 'work_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add site</a></div>{% endif %}</div>
+{% if can_add and unassigned %}<div class="alert alert-warning py-2 small"><b>{{ unassigned }}</b> site{{ unassigned|pluralize }} not assigned to any Talati — <a href="?talati=none">show them</a> and pick a Talati in the Talati column.</div>{% endif %}
+{% if can_add %}
+<div class="collapse mb-3" id="newvillage"><div class="nn-card"><form method="post" action="{% url 'village_create' %}" class="row g-2">{% csrf_token %}
+  <div class="col-md-3"><select name="taluka" class="form-select form-select-sm">{% for t in talukas %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><input name="name" class="form-control form-control-sm" placeholder="Village name" required></div>
+  <div class="col-md-3"><input name="name_gu" class="form-control form-control-sm" placeholder="ગામનું નામ (ગુજરાતી)"></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Add village</button></div></form></div></div>
+{% endif %}
+<form class="row g-2 mb-2">
+  <div class="col-md-3"><input name="q" value="{{ f.q }}" class="form-control form-control-sm" placeholder="Search ID, title, village"></div>
+  <div class="col-md-2"><select name="taluka" class="form-select form-select-sm"><option value="">All talukas</option>{% for t in talukas %}<option {% if f.taluka == t.name %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><select name="scheme" class="form-select form-select-sm"><option value="">All schemes</option>{% for s in schemes %}<option {% if f.scheme == s.code %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><select name="status" class="form-select form-select-sm"><option value="">Any status</option>{% for k, l in statuses %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  {% if talatis %}<div class="col-md-2"><select name="talati" class="form-select form-select-sm"><option value="">Any Talati</option><option value="none" {% if f.talati == 'none' %}selected{% endif %}>— Not assigned —</option>{% for t in talatis %}<option value="{{ t.username }}" {% if f.talati == t.username %}selected{% endif %}>{{ t.get_full_name|default:t.username }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="col-md-1"><button class="btn btn-sm btn-outline-secondary w-100">Filter</button></div>
+</form>
+<div class="nn-card p-0"><table class="table table-sm table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>ID</th><th>Title</th><th>Scheme</th><th>Village · Taluka</th><th>Next step</th><th>Photos</th><th>Status</th><th style="min-width:220px">Talati</th><th></th></tr></thead><tbody>
+{% for w, editable, tlist in rows %}<tr>
+  <td><a href="{% url 'work_detail' w.work_id %}" class="fw-semibold">{{ w.work_id }}</a></td><td>{{ w.title }}</td><td>{{ w.scheme.code }}</td>
+  <td>{{ w.village.name }} · {{ w.village.taluka.name }}</td><td class="small">{% if w.status == 'closed' %}✓ all {{ total_steps }} done{% else %}{{ w.current_seq|add:1 }}/{{ total_steps }} · {{ w.step_label }}{% endif %}</td>
+  <td>{{ w.n_photos }}</td><td><span class="status-pill st-{{ w.status }}">{{ w.get_status_display }}</span></td>
+  <td>{% if editable %}<form method="post" action="{% url 'work_assign' w.work_id %}" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <select name="assigned_to" class="form-select form-select-sm {% if not w.assigned_to %}border-warning{% endif %}" onchange="this.form.submit()"><option value="">— not assigned —</option>{% for t in tlist %}<option value="{{ t.pk }}" {% if t.pk == w.assigned_to_id %}selected{% endif %}>{{ t.get_full_name|default:t.username }}</option>{% endfor %}</select></form>
+    {% else %}{{ w.assigned_to.get_full_name|default:w.assigned_to.username|default:"—" }}{% endif %}</td>
+  <td>{% if editable %}<a href="{% url 'work_edit' w.work_id %}" class="btn btn-sm btn-outline-primary" title="Edit site"><i class="bi bi-pencil"></i></a>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="10" class="text-center p-3 text-secondary">No works match.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

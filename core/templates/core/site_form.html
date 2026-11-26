@@ -1,0 +1,55 @@
+{% extends "core/base.html" %}{% load static %}
+{% block content %}
+{% if not creating %}<a href="{% url 'work_detail' work.work_id %}" class="small">← {{ work.work_id }}</a>{% else %}<a href="{% url 'works' %}" class="small">← Sites &amp; works</a>{% endif %}
+<h4 class="fw-bold">{% if creating %}Add a site{% else %}Edit site {{ work.work_id }}{% endif %}</h4>
+<form method="post" class="row g-3">{% csrf_token %}
+ <div class="col-lg-5">
+  <div class="nn-card">
+   <h6>1 · Work details</h6>
+   <div class="row g-2">
+    <div class="col-5"><label class="form-label small mb-0">Work ID *</label><input name="work_id" class="form-control form-control-sm" value="{{ post.work_id|default:work.work_id }}" {% if not creating %}disabled{% endif %} required placeholder="BT-0800"><div class="help">ID from the works register / MIS.</div></div>
+    <div class="col-7"><label class="form-label small mb-0">Title *</label><input name="title" class="form-control form-control-sm" value="{{ post.title|default:work.title }}" required placeholder="Farm pond, Ugamedi"></div>
+    <div class="col-6"><label class="form-label small mb-0">Type of work *</label><input name="work_type" list="types" class="form-control form-control-sm" value="{{ post.work_type|default:work.work_type }}" required>
+      <datalist id="types"><option>Farm pond</option><option>Check dam</option><option>Road</option><option>CC road</option><option>Nala deepening</option><option>Water tank</option><option>Community hall</option><option>Housing</option></datalist></div>
+    <div class="col-6"><label class="form-label small mb-0">Scheme</label><select name="scheme" class="form-select form-select-sm">{% for s in schemes %}<option {% if s.code == post.scheme or s.pk == work.scheme_id %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select></div>
+    <div class="col-6"><label class="form-label small mb-0">Village *</label><select name="village" class="form-select form-select-sm">{% for v in villages %}<option value="{{ v.pk }}" {% if v.pk|stringformat:'s' == post.village or v.pk == work.village_id %}selected{% endif %}>{{ v.name }} ({{ v.taluka.name }})</option>{% endfor %}</select></div>
+    <div class="col-6"><label class="form-label small mb-0">Sanctioned amount ₹</label><input name="amount" class="form-control form-control-sm" value="{{ post.amount|default:work.sanctioned_amount|floatformat:0 }}"></div>
+    <div class="col-12"><label class="form-label small mb-0">Assigned Talati</label><select name="assigned_to" class="form-select form-select-sm"><option value="">— assign later —</option>{% for t in talatis %}<option value="{{ t.pk }}" {% if t.pk|stringformat:'s' == post.assigned_to or t.pk == work.assigned_to_id %}selected{% endif %}>{{ t.get_full_name|default:t.username }} · {{ t.profile.taluka.name }} · {{ t.profile.phone }}</option>{% endfor %}</select><div class="help">The Talati sees this site in the field app and gets a notification. Must belong to the site's taluka.</div></div>
+    {% if not creating %}<div class="col-12"><label class="form-label small mb-0">Status</label><select name="status" class="form-select form-select-sm"><option value="">Keep ({{ work.get_status_display }}, step {{ work.current_seq|add:1 }})</option><option value="closed">Close site</option>{% if work.status == 'closed' %}<option value="reopen">Re-open site</option>{% endif %}</select></div>{% endif %}
+   </div>
+  </div>
+  <div class="nn-card mt-3">
+   <h6>2 · Where is the site? (sanctioned location)</h6>
+   <div class="alert alert-info small py-2 mb-2">
+     <b>Start latitude / longitude</b> = the exact GPS point of the work as sanctioned — the farm pond / building / tank, or the <b>starting point</b> of a road or canal. Photos are checked against this point.<br>
+     <b>End latitude / longitude</b> = only for <b>linear works</b> (road, canal, pipeline): the point where the work <b>ends</b>. The app then expects the Start photos at the start point, Middle photos half-way and End photos at the end point.<br>
+     Botad district is about <b>latitude 21.8–22.5</b> (first number) and <b>longitude 71.4–72.1</b> (second number).
+   </div>
+   <div class="row g-2">
+    <div class="col-12"><label class="form-label small mb-0">Paste coordinates from Google Maps</label>
+      <div class="input-group input-group-sm"><select class="form-select" id="pasteTarget" style="max-width:110px"><option value="start">to Start</option><option value="end">to End</option></select>
+      <input id="paste" class="form-control" placeholder="e.g. 21.970123, 71.580456  (long-press the place in Google Maps → copy)"></div></div>
+    <div class="col-6"><label class="form-label small mb-0">Start latitude * <span class="text-secondary">(≈ 21–23)</span></label><input name="lat" id="lat" class="form-control form-control-sm" value="{{ post.lat|default:work.sanctioned_lat|default_if_none:'' }}" required inputmode="decimal"></div>
+    <div class="col-6"><label class="form-label small mb-0">Start longitude * <span class="text-secondary">(≈ 71–72)</span></label><input name="lng" id="lng" class="form-control form-control-sm" value="{{ post.lng|default:work.sanctioned_lng|default_if_none:'' }}" required inputmode="decimal"></div>
+    <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="linear" id="linear" {% if post.linear or work.end_lat is not None %}checked{% endif %}><label class="form-check-label small" for="linear"><b>Linear work</b> — road, canal or pipeline with a start and an end point</label></div></div>
+    <div class="col-12" id="endBox"><div class="row g-2">
+      <div class="col-6"><label class="form-label small mb-0">End latitude</label><input name="end_lat" id="elat" class="form-control form-control-sm" value="{{ post.end_lat|default:work.end_lat|default_if_none:'' }}" inputmode="decimal"></div>
+      <div class="col-6"><label class="form-label small mb-0">End longitude</label><input name="end_lng" id="elng" class="form-control form-control-sm" value="{{ post.end_lng|default:work.end_lng|default_if_none:'' }}" inputmode="decimal"></div>
+      <div class="col-12 small fw-semibold" id="lenOut"></div></div></div>
+    <div class="col-6"><label class="form-label small mb-0">Allowed distance (m) *</label><input name="geofence_m" id="fence" type="number" min="20" max="1000" class="form-control form-control-sm" value="{{ post.geofence_m|default:work.geofence_m }}"><div class="help">How far from the point a photo may be taken. 50–100 m for ponds / buildings; 60–150 m for roads.</div></div>
+   </div>
+  </div>
+  <button class="btn btn-primary mt-3">{% if creating %}Add site{% else %}Save site{% endif %}</button>
+ </div>
+ <div class="col-lg-7"><div class="nn-card p-2">
+   <div class="d-flex justify-content-between align-items-center mb-1 px-1"><span class="small" id="modeOut"></span><button type="button" id="here" class="btn btn-sm btn-outline-secondary"><i class="bi bi-crosshair"></i> Use my location</button></div>
+   <div id="pick" style="height:560px;border-radius:8px"></div>
+   <div class="help px-1 mt-1">Click the map to place the point(s); drag the S / E pins to adjust. Rings show the allowed distance. Switch to <b>Satellite</b> (top right) to see fields and roads.</div>
+ </div></div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'core/map.js' %}"></script><script>
+const $ = id => document.getElementById(id);
+NNMap.picker($('pick'), {lat: $('lat'), lng: $('lng'), elat: $('elat'), elng: $('elng'), fence: $('fence'), linear: $('linear'), endBox: $('endBox'),
+  lenOut: $('lenOut'), modeOut: $('modeOut'), paste: $('paste'), pasteTarget: $('pasteTarget'), here: $('here')});
+</script>{% endblock %}

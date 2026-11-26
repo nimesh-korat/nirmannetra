@@ -1,0 +1,92 @@
+{% load static %}<!doctype html>
+<html lang="gu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1b3d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="{% static 'field/icon.svg' %}">
+<title>NirmaanNetra · Field</title>
+<link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/bi/bootstrap-icons.min.css' %}">
+<link rel="stylesheet" href="{% static 'field/field.css' %}">
+</head><body>
+<div id="app">
+  <header class="top">
+    <div class="min-w-0"><div class="t-title" data-i18n="app_title">ફોટો લો</div><div class="t-sub text-truncate" id="hdrSub">{{ user_display }}</div></div>
+    <div class="d-flex gap-1 align-items-center">
+      <span id="netBadge" class="net on">●</span>
+      <select id="lang" class="form-select form-select-sm lang"><option value="gu">ગુ</option><option value="hi">हि</option><option value="en">EN</option></select>
+      <button id="bellBtn" class="user-btn position-relative" aria-label="notifications"><i class="bi bi-bell"></i><em id="bellBadge" class="bell-badge"></em></button>
+      <button id="userBtn" class="user-btn" aria-label="account"><i class="bi bi-person-circle"></i></button>
+    </div>
+  </header>
+  <div id="permBanner" class="perm d-none"></div>
+
+  <!-- CAPTURE -->
+  <section id="tab-capture" class="tab active">
+    <div id="pendingBar" class="card-soft warn small d-none d-flex justify-content-between align-items-center"><span id="pendingTxt"></span><button id="syncNow" class="btn btn-sm btn-warning" data-i18n="sync_now">હમણાં મોકલો</button></div>
+    <label class="lbl" data-i18n="choose_work">કામ પસંદ કરો</label>
+    <select id="workSel" class="form-select mb-2"></select>
+
+    <div id="stepCard" class="step-card"></div>
+
+    <div id="captureBox">
+      <div class="cam-wrap">
+        <video id="video" playsinline autoplay muted></video>
+        <canvas id="snap" class="d-none"></canvas>
+        <div class="gps-chip" id="gpsChip"><i class="bi bi-geo-alt"></i> <span data-i18n="gps_wait">GPS શોધે છે…</span></div>
+        <div class="time-chip" id="timeChip"></div>
+        <div class="guide" id="guide"></div>
+      </div>
+      <div class="slots" id="slots"></div>
+      <div class="shutter-row">
+        <button id="shutter" class="shutter" aria-label="capture"></button>
+      </div>
+      <button id="uploadBtn" class="btn btn-primary w-100 mt-2" disabled><i class="bi bi-cloud-arrow-up"></i> <span id="uploadTxt" data-i18n="upload_set">3 ફોટા સાથે મોકલો</span></button>
+      <input type="file" id="fallbackInput" accept="image/*" capture="environment" class="d-none">
+      <div class="form-check form-switch small mt-3 demo d-none" id="demoBox">
+        <input class="form-check-input" type="checkbox" id="demoGps"><label class="form-check-label" for="demoGps" data-i18n="demo_gps">Demo</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" class="tab">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="fw-bold m-0" data-i18n="history">ફોટો ઇતિહાસ</h6><span class="small text-secondary" id="histCount"></span>
+    </div>
+    <div class="seg mb-2" id="histFilter"><button data-f="work" data-i18n="hist_this">આ કામ</button><button data-f="all" data-i18n="hist_all">બધાં કામ</button></div>
+    <div id="historyList"></div>
+  </section>
+
+  <nav class="bottom">
+    <button data-tab="capture" class="active"><i class="bi bi-camera"></i><span data-i18n="nav_capture">ફોટો</span></button>
+    <button data-tab="history"><i class="bi bi-images"></i><span data-i18n="nav_history">ઇતિહાસ</span></button>
+  </nav>
+  <div id="toast" class="toast-nn"></div>
+
+  <!-- notifications sheet -->
+  <div id="noteSheet" class="viewer d-none"><div class="viewer-card">
+    <button class="btn-close float-end" data-close="noteSheet" aria-label="close"></button>
+    <h6 class="fw-bold pt-1" data-i18n="notifications">સૂચનાઓ</h6>
+    <div class="d-flex gap-2 mb-2"><button id="pushBtn" class="btn btn-sm btn-outline-primary d-none" data-i18n="enable_push">🔔</button><button id="readAll" class="btn btn-sm btn-outline-secondary" data-i18n="mark_read">બધી વાંચી</button></div>
+    <div id="noteList"></div>
+  </div></div>
+
+  <!-- account sheet -->
+  <div id="userSheet" class="viewer d-none"><div class="viewer-card">
+    <button class="btn-close float-end" data-close="userSheet" aria-label="close"></button>
+    <div class="d-flex align-items-center gap-2 mb-3 pt-1"><i class="bi bi-person-circle fs-1 text-primary"></i>
+      <div><div class="fw-bold">{{ user_display }}</div><div class="small text-secondary">{{ request.user.username }} · {{ role_label }}{% if taluka %} · {{ taluka }}{% endif %}</div></div></div>
+    <div class="lbl" data-i18n="contact">સંપર્ક</div>
+    <div id="contactList" class="mb-3"></div>
+    <div id="logoutWarn" class="card-soft warn small d-none"></div>
+    <form method="post" action="{% url 'logout' %}" id="logoutForm">{% csrf_token %}<input type="hidden" name="next" value="/accounts/login/?next=/field/">
+      <button type="submit" class="btn btn-danger w-100"><i class="bi bi-box-arrow-right"></i> <span data-i18n="logout">લૉગ આઉટ</span></button></form>
+  </div></div>
+
+  <div id="viewer" class="viewer d-none"><div class="viewer-card"><button id="viewerClose" class="btn-close float-end" aria-label="close"></button><div id="viewerBody" class="pt-4"></div></div></div>
+</div>
+<script>window.NN = {csrf: "{{ csrf_token }}", user: "{{ request.user.username }}"};</script>
+<script src="{% static 'field/i18n.js' %}"></script>
+<script src="{% static 'field/app.js' %}"></script>
+</body></html>
