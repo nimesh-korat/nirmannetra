@@ -180,6 +180,7 @@ class Photo(models.Model):
     superseded = models.BooleanField(default=False)  # replaced by a re-captured photo
     officer_flag = models.BooleanField(default=False)  # officer asked for this photo to be re-taken
     image = models.ImageField(upload_to=photo_path)
+    thumb = models.CharField(max_length=255, blank=True)  # stored name of the 320 px thumbnail
     client_uuid = models.CharField(max_length=64, unique=True, null=True, blank=True)  # idempotent offline sync
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     reported_stage = models.CharField(max_length=20, choices=Stage.choices)

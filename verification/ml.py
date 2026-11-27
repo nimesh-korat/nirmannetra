@@ -103,11 +103,23 @@ def train_stage_model(n_per_stage=180, extra=None, seed=42):
     return acc, len(y)
 
 
+def _load_or_retrain(path, train, n_features):
+    """Load a locally trained model; if it is missing or was saved by a different
+    scikit-learn version (pickles are not portable), simply train it again here."""
+    if path.exists():
+        try:
+            m = joblib.load(path)
+            m.predict_proba(np.zeros((1, n_features), np.float32))
+            return m
+        except Exception:
+            pass
+    train()
+    return joblib.load(path)
+
+
 @lru_cache(maxsize=1)
 def load_stage_model():
-    if not STAGE_MODEL.exists():
-        train_stage_model()
-    m = joblib.load(STAGE_MODEL)
+    m = _load_or_retrain(STAGE_MODEL, train_stage_model, len(image_features(np.zeros((64, 64, 3), np.uint8))))
     m.n_jobs = 1  # one photo at a time: thread start-up would cost more than the prediction
     return m
 
@@ -172,9 +184,7 @@ def train_risk_model(extra_rows=None, seed=7):
 
 @lru_cache(maxsize=1)
 def load_risk_model():
-    if not RISK_MODEL.exists():
-        train_risk_model()
-    m = joblib.load(RISK_MODEL)
+    m = _load_or_retrain(RISK_MODEL, train_risk_model, len(RISK_FEATURES))
     m.n_jobs = 1
     return m
 

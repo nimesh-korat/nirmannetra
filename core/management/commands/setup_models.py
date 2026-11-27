@@ -4,7 +4,7 @@
     python manage.py setup_models --yolo   # also fetch YOLOv8n weights (needs: pip install ultralytics)
 
 The repository already ships ml_models/mobilenetv2-feat.onnx (ONNX model-zoo MobileNetV2-12 with its pooled
-features exposed as a second output), imagenet_classes.txt and the trained site_head.joblib, so this is only
+features exposed as a second output), imagenet_classes.txt and the trained site_head.npz, so this is only
 needed if those files were removed.
 """
 from pathlib import Path

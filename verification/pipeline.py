@@ -15,7 +15,7 @@ from django.utils import timezone
 from core.models import STAGE_ORDER, AuditLog, Photo, Stage, Submission, Verification, Work, stage_index
 from core.sequence import POS_LABEL, target_point
 
-from . import checks, ml, scene
+from . import checks, ml, quality, scene
 
 CFG = settings.NN
 
@@ -43,6 +43,25 @@ def read_bgr(photo: Photo):
     img = cv2.imdecode(data, cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError("Could not decode image")
+    return img
+
+
+_small_cache = {}
+
+
+def read_small(photo: Photo):
+    """Photo resized to max 640 px, cached (64 most recent) — enough for the ORB/ECC duplicate check."""
+    key = (photo.pk, photo.image.name)
+    if key in _small_cache:
+        return _small_cache[key]
+    img = read_bgr(photo)
+    h, w = img.shape[:2]
+    s = min(1.0, 640 / max(h, w))
+    if s < 1:
+        img = cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+    if len(_small_cache) >= 64:
+        _small_cache.pop(next(iter(_small_cache)))
+    _small_cache[key] = img
     return img
 
 
@@ -91,6 +110,11 @@ def verify_photo(photo: Photo, request=None) -> Verification:
     # 2. Time
     t_ok, t_d, t_x = checks.check_time(photo.captured_at, photo.uploaded_at, photo.captured_in_app,
                                         CFG["VISIT_WINDOW_HOURS"], now=timezone.now(), work_created=work.created_at)
+    if t_ok and CFG.get("DAYLIGHT_ONLY", True):
+        d_ok, d_d, d_x = quality.check_daylight(photo.lat, photo.lng, photo.captured_at)
+        if not d_ok:
+            t_ok, t_d = False, d_d
+            t_x = {**t_x, **d_x, "night": True}
     # 3. Reuse (against every other photo in the district)
     # shortlist on hashes only (cheap), then load just the closest photos for OpenCV alignment
     rows = (Photo.objects.exclude(pk=photo.pk).exclude(phash="").filter(uploaded_at__lte=photo.uploaded_at)
@@ -105,13 +129,14 @@ def verify_photo(photo: Photo, request=None) -> Verification:
             return f"side {p.side} of this same set"
         return f"{p.work.work_id} ({p.work.village.name}, {p.captured_at:%d %b %Y})"
     cands = [(objs[i], objs[i].sha256, objs[i].phash, _label(objs[i])) for i in ids if i in objs]
-    r_ok, r_d, r_x = checks.check_reuse(photo.sha256, photo.phash, cands, bgr=bgr, load_bgr=read_bgr,
+    r_ok, r_d, r_x = checks.check_reuse(photo.sha256, photo.phash, cands, bgr=bgr, load_bgr=read_small,
                                         window=CFG["REUSE_PHASH_WINDOW"], ncc_min=CFG["REUSE_NCC_MIN"])
     # 4. Quality
-    q_ok, q_d, q_x = checks.check_quality(bgr, CFG["BLUR_MIN"], CFG["DARK_MIN"], CFG["SCREEN_MOIRE_MAX"])
+    emb = scene.embed(bgr)  # MobileNetV2 once per photo: shared by the screen, site and stage checks
+    q_ok, q_d, q_x = checks.check_quality(bgr, CFG["BLUR_MIN"], CFG["DARK_MIN"], CFG["SCREEN_MOIRE_MAX"], feat=emb[0])
     # 5. Is it a work-site photo at all? (MobileNetV2 deep features + trained head). A printer at the right GPS is not evidence.
     if q_ok:
-        sc_ok, sc_d, sc_x = scene.check_site(bgr)
+        sc_ok, sc_d, sc_x = scene.check_site(bgr, embedding=emb if emb[0] is not None else None)
     else:
         sc_ok, sc_d, sc_x = True, "Not judged — photo quality too poor", {"p_site": None, "top": []}
     # 6. Stage (Random Forest) + YOLO objects
@@ -142,6 +167,14 @@ def verify_photo(photo: Photo, request=None) -> Verification:
             g = GU[name]
             if name == "stage":
                 g = f"જાહેર: {STAGE_GU[photo.reported_stage]}, ફોટામાં: {STAGE_GU[ai_stage]}"
+            if name == "time" and t_x.get("night"):
+                g = "ફોટો રાત્રે લેવાયો છે — દિવસના પ્રકાશમાં ફોટો લો"
+            if name == "quality" and "screen" in detail:
+                g = "આ લેપટોપ/મોબાઇલ/સ્ક્રીનનો ફોટો લાગે છે — કામનો સીધો ફોટો લો"
+            elif name == "quality" and "blurry" in detail:
+                g = "ફોટો ઝાંખો છે — ફોન સ્થિર રાખી, ફોકસ કરીને ફરી લો"
+            elif name == "quality" and "dark" in detail:
+                g = "ફોટો ખૂબ અંધારો છે — દિવસના પ્રકાશમાં ફરી લો"
             if name == "scene" and sc_x.get("top"):
                 g = f"ફોટામાં કામનું સ્થળ દેખાતું નથી — તે '{sc_x['top'][0][0]}' જેવો લાગે છે"
             reasons_gu.append(g)

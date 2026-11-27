@@ -7,7 +7,7 @@ construction / rural-works site at all?
 How:
   * MobileNetV2 (ImageNet, ONNX, run with OpenCV DNN — no extra runtime) turns the photo into
     1,280 deep features and 1,000 object-class probabilities.
-  * A logistic-regression head (`ml_models/site_head.joblib`, trained by `manage.py train_site_model`)
+  * A logistic-regression head (`ml_models/site_head.npz`, trained by `manage.py train_site_model`)
     maps the deep features to P(site). It was trained on real construction-site photos and real
     everyday photos (homes, offices, people, animals, documents, products) — and tested on objects it
     never saw in training (printer, monitor, photocopier, laptop, keyboard, TV).
@@ -18,14 +18,13 @@ from functools import lru_cache
 from pathlib import Path
 
 import cv2
-import joblib
 import numpy as np
 from django.conf import settings
 
 MODEL_DIR = Path(settings.NN["MODEL_DIR"])
 ONNX = MODEL_DIR / "mobilenetv2-feat.onnx"  # ONNX model-zoo MobileNetV2-12, pooled features exposed as a 2nd output
 LABELS = MODEL_DIR / "imagenet_classes.txt"
-HEAD = MODEL_DIR / "site_head.joblib"
+HEAD = MODEL_DIR / "site_head.npz"   # plain NumPy arrays: works with any scikit-learn version
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
 
@@ -47,7 +46,8 @@ def labels():
 
 @lru_cache(maxsize=1)
 def _head():
-    return joblib.load(HEAD) if HEAD.exists() else None
+    from .portable import load
+    return load(HEAD) if HEAD.exists() else None
 
 
 def available():
@@ -124,9 +124,9 @@ def decide(p_site, probs, min_p=None):
     return True, f"Work-site scene (site score {p_site:.2f})", extra
 
 
-def check_site(bgr, min_p=None):
+def check_site(bgr, min_p=None, embedding=None):
     """(ok, detail, extra). Fails when the photo is not of a work site (e.g. a printer, a room, a person, a document)."""
-    feat, probs = embed(bgr)
+    feat, probs = embedding if embedding is not None else embed(bgr)
     head = _head()
     if feat is None or head is None:
         return True, "Scene model not installed — relevance not checked (run: python manage.py setup_models)", {"p_site": None, "top": []}

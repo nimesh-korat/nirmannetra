@@ -262,21 +262,24 @@ def stats(request):
 
 
 def thumb_url(photo, size=320):
-    """Small JPEG next to the original (generated once) so history and review load fast on village networks."""
-    import os
-
-    import cv2
-    from django.conf import settings
-    root, _ = os.path.splitext(photo.image.name)
-    name = f"thumbs/{root.split('/', 1)[-1]}_{size}.jpg"
-    dst = settings.MEDIA_ROOT / name
-    if not dst.exists():
-        try:
-            img = cv2.imread(photo.image.path)
-            h, w = img.shape[:2]
-            s = size / max(h, w)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(dst), cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 80])
-        except Exception:
-            return photo.image.url
-    return settings.MEDIA_URL + name
+    """Small JPEG (made once, kept in the same storage as the photo) so history and review load fast on village networks."""
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    if photo.thumb:
+        return default_storage.url(photo.thumb)
+    try:
+        import cv2
+        import numpy as np
+        with photo.image.open("rb") as fh:
+            img = cv2.imdecode(np.frombuffer(fh.read(), np.uint8), cv2.IMREAD_COLOR)
+        h, w = img.shape[:2]
+        s = size / max(h, w)
+        ok, buf = cv2.imencode(".jpg", cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 80])
+        import os
+        root, _ = os.path.splitext(photo.image.name)
+        name = default_storage.save(f"thumbs/{root.split('/', 1)[-1]}_{size}.jpg", ContentFile(buf.tobytes()))
+        type(photo).objects.filter(pk=photo.pk).update(thumb=name)
+        photo.thumb = name
+        return default_storage.url(name)
+    except Exception:
+        return photo.image.url

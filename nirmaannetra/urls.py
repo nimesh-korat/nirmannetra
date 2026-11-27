@@ -1,10 +1,7 @@
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
-from django.contrib.auth.decorators import login_required
 from django.urls import include, path, re_path
-from django.views.static import serve
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -14,8 +11,6 @@ urlpatterns = [
     path("api/", include("core.api_urls")),
     path("", include("core.urls")),
 ]
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-else:
-    # Production without a separate file server (e.g. Render free): Django serves uploaded photos, to signed-in users only
-    urlpatterns += [re_path(r"^media/(?P<path>.*)$", login_required(serve), {"document_root": settings.MEDIA_ROOT})]
+# Uploaded photos: served by the app to signed-in users only (local disk or private S3 bucket such as Supabase Storage)
+from core.views import media_file  # noqa: E402
+urlpatterns += [re_path(r"^media/(?P<path>.+)$", media_file, name="media")]

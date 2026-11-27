@@ -1,4 +1,6 @@
 # Render Blueprint — New → Blueprint → pick this repo. Free web service.
+# Optional permanent storage on Supabase: fill DATABASE_URL and the NN_S3_* values when Render asks (or leave them empty
+# to run the self-resetting demo on the built-in SQLite file). See DEPLOY_RENDER.md.
 services:
   - type: web
     name: nirmaannetra
@@ -14,3 +16,15 @@ services:
         generateValue: true
       - key: NN_DEMO_WORKS
         value: "20"
+      - key: DATABASE_URL        # Supabase → Connect → Session pooler URI (port 5432)
+        sync: false
+      - key: NN_S3_BUCKET        # Supabase → Storage → bucket name, e.g. photos
+        sync: false
+      - key: NN_S3_ENDPOINT      # https://<project-ref>.storage.supabase.co/storage/v1/s3
+        sync: false
+      - key: NN_S3_REGION        # region shown on Supabase's S3 configuration page
+        sync: false
+      - key: NN_S3_ACCESS_KEY
+        sync: false
+      - key: NN_S3_SECRET_KEY
+        sync: false

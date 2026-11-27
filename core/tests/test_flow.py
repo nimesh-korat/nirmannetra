@@ -14,6 +14,12 @@ from core.sequence import STEPS, target_point
 from verification import ml, synth
 
 
+def last_noon():
+    """Most recent 12:00 local time in the past — tests must not depend on whether they run by day or night."""
+    loc = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+    return loc if loc < timezone.now() else loc - timedelta(days=1)
+
+
 def offset(lat, lng, dx, dy):
     return lat + dy / 111320.0, lng + dx / (111320.0 * math.cos(math.radians(lat)))
 
@@ -38,7 +44,7 @@ class SetFlowTests(TestCase):
     def client_for(self, u):
         c = APIClient(); c.force_authenticate(u); return c
 
-    def upload(self, work, sides=(1, 2, 3), stage=None, at=None, uuid=None, bad=None, seq=None, seed=0):
+    def upload(self, work, sides=(1, 2, 3), stage=None, at=None, uuid=None, bad=None, seq=None, seed=0, captured=None):
         work.refresh_from_db()
         seq = work.current_seq if seq is None else seq
         st, pos = STEPS[seq]
@@ -53,7 +59,7 @@ class SetFlowTests(TestCase):
             f = io.BytesIO(cv2.imencode(".jpg", img)[1].tobytes()); f.name = f"{k}.jpg"
             lat, lng = offset(tlat, tlng, 12 * math.cos(k * 2), 12 * math.sin(k * 2))
             data.update({f"image_{k}": f, f"lat_{k}": lat, f"lng_{k}": lng, f"accuracy_{k}": 6,
-                         f"captured_at_{k}": (timezone.now() - timedelta(minutes=5)).isoformat()})
+                         f"captured_at_{k}": (captured or last_noon()).isoformat()})
         return self.client_for(self.talati).post("/api/submissions/", data, format="multipart")
 
     def review(self, sub_id, action, sides=(), instruction="", user=None):
@@ -119,6 +125,42 @@ class SetFlowTests(TestCase):
         self.assertFalse(p.verification.location_ok)
         self.assertAlmostEqual(p.verification.distance_m, 1000, delta=25)  # ~1 km, correctly measured
         self.assertIn("START point", p.verification.location_detail)
+
+    def test_night_photo_is_flagged(self):
+        night = timezone.localtime(last_noon()).replace(hour=21, minute=30) - timedelta(days=1)
+        r = self.upload(self.pond, captured=night, uuid="night")
+        self.assertTrue(r.data["ai_flagged"])
+        p = Photo.objects.filter(submission_id=r.data["id"]).first()
+        self.assertFalse(p.verification.time_ok)
+        self.assertIn("night", p.verification.time_detail)
+        self.assertIn("રાત્રે", p.verification.reasons_gu[0])
+
+    def test_laptop_screen_photo_is_flagged(self):
+        import random
+        from core.management.commands.train_quality_models import photo_of_screen
+        r = self.upload(self.pond, bad={2: lambda img: photo_of_screen(img, random.Random(4), frame=True)}, uuid="laptop")
+        p = Photo.objects.get(submission_id=r.data["id"], side=2)
+        self.assertTrue(p.verification.location_ok)
+        self.assertFalse(p.verification.quality_ok)
+        self.assertIn("screen", p.verification.quality_detail)
+
+    def test_blurry_and_dark_photos_are_flagged(self):
+        r = self.upload(self.pond, bad={1: lambda img: cv2.GaussianBlur(img, (0, 0), 4), 3: synth.make_dark}, uuid="q")
+        p1 = Photo.objects.get(submission_id=r.data["id"], side=1)
+        p3 = Photo.objects.get(submission_id=r.data["id"], side=3)
+        self.assertIn("blurry", p1.verification.quality_detail)
+        self.assertIn("too dark", p3.verification.quality_detail)
+        self.assertNotIn("screen", p3.verification.quality_detail)   # a dark photo is only "too dark"
+        self.assertTrue(Photo.objects.get(submission_id=r.data["id"], side=2).verification.quality_ok)
+
+    def test_sun_position(self):
+        import datetime as d
+        from zoneinfo import ZoneInfo
+        from verification.quality import sun_altitude
+        ist = ZoneInfo("Asia/Kolkata")
+        self.assertGreater(sun_altitude(22.17, 71.67, d.datetime(2026, 11, 26, 12, 30, tzinfo=ist)), 40)   # Botad noon
+        self.assertLess(sun_altitude(22.17, 71.67, d.datetime(2026, 11, 26, 21, 0, tzinfo=ist)), -30)     # Botad 9 pm
+        self.assertLess(abs(sun_altitude(22.17, 71.67, d.datetime(2026, 11, 26, 18, 0, tzinfo=ist))), 3)  # ~sunset
 
     def test_distance_maths(self):
         from verification.checks import haversine_m

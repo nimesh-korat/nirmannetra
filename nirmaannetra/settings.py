@@ -54,7 +54,12 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "nirmaannetra.wsgi.application"
 
-if os.environ.get("NN_DB_ENGINE") == "postgres":
+if os.environ.get("DATABASE_URL"):
+    # Hosted Postgres, e.g. Supabase (use its "Session pooler" connection string — IPv4, port 5432)
+    import dj_database_url
+    DATABASES = {"default": dj_database_url.config(conn_max_age=60, conn_health_checks=True,
+                                                   ssl_require="sslmode=disable" not in os.environ["DATABASE_URL"])}
+elif os.environ.get("NN_DB_ENGINE") == "postgres":
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("NN_DB_NAME", "nirmaannetra"),
@@ -78,6 +83,20 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
+if os.environ.get("NN_S3_BUCKET"):
+    # Photos in an S3-compatible private bucket (Supabase Storage → Storage → S3 Configuration)
+    STORAGES["default"] = {"BACKEND": "core.storage.PrivateS3Storage", "OPTIONS": {
+        "bucket_name": os.environ["NN_S3_BUCKET"],
+        "endpoint_url": os.environ.get("NN_S3_ENDPOINT"),        # https://<project-ref>.storage.supabase.co/storage/v1/s3
+        "region_name": os.environ.get("NN_S3_REGION", "ap-south-1"),
+        "access_key": os.environ.get("NN_S3_ACCESS_KEY"),
+        "secret_key": os.environ.get("NN_S3_SECRET_KEY"),
+        "addressing_style": "path",
+        "signature_version": "s3v4",
+        "default_acl": None,
+        "querystring_auth": True,
+        "file_overwrite": False,
+    }}
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -106,6 +125,7 @@ NN = {
     "DARK_MIN": 45.0,                # mean brightness
     "SCREEN_MOIRE_MAX": 0.35,        # bezel + moire score that suggests a photo of a screen
     "SITE_MIN_P": 0.45,              # work-site relevance: below this the photo is "not a work-site photo"
+    "DAYLIGHT_ONLY": True,           # flag photos taken after sunset / before sunrise (sun position from GPS + time)
     "FLAG_SCORE_BELOW": 0.60,        # confidence score below which a photo is flagged for the officer
     "YOLO_WEIGHTS": os.environ.get("NN_YOLO_WEIGHTS", str(BASE_DIR / "ml_models" / "yolov8n.pt")),
     "MODEL_DIR": BASE_DIR / "ml_models",

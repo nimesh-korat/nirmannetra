@@ -2,7 +2,7 @@
  * App shell = cache-first. /api/works/ & /api/my-results/ = network-first with cache fallback.
  * Photo uploads are NOT cached here — they live in IndexedDB and are retried by app.js.
  */
-const CACHE = "nirmaannetra-v5";
+const CACHE = "nirmaannetra-v6";
 const SHELL = [
   "/field/",
   "/static/vendor/bootstrap.min.css",

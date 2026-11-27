@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Render build: install, prepare static files, and bake the demo data into the deploy.
-# (Render's free plan has no permanent disk: every restart returns to this freshly built demo.)
+# Render build: install, prepare static files, migrate, and create the demo when the database is empty.
+#  - Default (no DATABASE_URL): built-in SQLite → a fresh demo on every deploy/restart.
+#  - With Supabase (DATABASE_URL + NN_S3_*): data and photos are permanent; the demo is created only once.
 set -o errexit
 pip install --upgrade pip
 pip install -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate --no-input
-python manage.py seed_demo --works "${NN_DEMO_WORKS:-20}"
+python manage.py seed_if_empty

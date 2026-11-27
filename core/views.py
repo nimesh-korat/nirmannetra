@@ -573,6 +573,27 @@ def field_app(request):
         "taluka": t.name if t else ""})
 
 
+@login_required
+def media_file(request, path):
+    """Serve an uploaded photo / thumbnail to signed-in users, from local disk or the private S3 bucket."""
+    import mimetypes
+    from django.core.files.storage import default_storage
+    from django.http import Http404
+    if ".." in path or path.startswith("/"):
+        raise Http404
+    try:
+        f = default_storage.open(path, "rb")
+    except (FileNotFoundError, OSError):
+        raise Http404
+    except Exception as e:  # S3 "NoSuchKey" etc.
+        if "NoSuchKey" in repr(e) or "404" in repr(e):
+            raise Http404
+        raise
+    resp = FileResponse(f, content_type=mimetypes.guess_type(path)[0] or "application/octet-stream")
+    resp["Cache-Control"] = "private, max-age=604800"  # photos never change: let the phone keep them for a week
+    return resp
+
+
 def service_worker(request):
     from django.conf import settings
     path = settings.BASE_DIR / "core" / "static" / "field" / "sw.js"

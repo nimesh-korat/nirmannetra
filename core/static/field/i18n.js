@@ -1,6 +1,7 @@
 // Gujarati / Hindi / English strings for the field app. Short, icon-led labels.
 window.I18N = {
   gu: {
+    night_warn: "સૂર્યાસ્ત થઈ ગયો છે — હવે લીધેલા ફોટા ફ્લેગ થશે. સવારે દિવસના પ્રકાશમાં ફોટા લો.", warn_dark: "ફોટો અંધારો છે — દિવસના પ્રકાશમાં ફરી લો", warn_blurry: "ફોટો ઝાંખો લાગે છે — ફોન સ્થિર રાખી ફરી લો", q_dark: "અંધારો", q_blurry: "ઝાંખો",
     app_title: "ફોટો લો", choose_work: "કામ પસંદ કરો", gps_wait: "GPS શોધે છે…", gps_none: "GPS નથી", m: "મી",
     st_excavation: "ખોદકામ", st_foundation: "પાયો", st_concrete: "કોંક્રિટ", st_completed: "પૂર્ણ",
     pos_start: "શરૂઆત", pos_middle: "વચ્ચે", pos_end: "અંત", pos_closeup: "નજીકથી",
@@ -31,6 +32,7 @@ window.I18N = {
     demo_gps: "ડેમો: GPS ને લક્ષ્ય બિંદુ પર મૂકો", cam_hint: "કેમેરા"
   },
   hi: {
+    night_warn: "सूर्यास्त हो चुका है — अभी लिए फोटो फ्लैग होंगे। सुबह दिन की रोशनी में फोटो लें।", warn_dark: "फोटो अंधेरा है — दिन की रोशनी में फिर लें", warn_blurry: "फोटो धुंधला लगता है — फोन स्थिर रखकर फिर लें", q_dark: "अंधेरा", q_blurry: "धुंधला",
     app_title: "फोटो लें", choose_work: "काम चुनें", gps_wait: "GPS खोज रहा है…", gps_none: "GPS नहीं", m: "मी",
     st_excavation: "खुदाई", st_foundation: "नींव", st_concrete: "कंक्रीट", st_completed: "पूर्ण",
     pos_start: "शुरुआत", pos_middle: "बीच", pos_end: "अंत", pos_closeup: "पास से",
@@ -61,6 +63,7 @@ window.I18N = {
     demo_gps: "डेमो: GPS को लक्ष्य बिंदु पर रखें", cam_hint: "कैमरा"
   },
   en: {
+    night_warn: "The sun has set — photos taken now will be flagged. Take them in daylight.", warn_dark: "Photo is too dark — re-take it in daylight", warn_blurry: "Photo looks blurry — hold the phone steady and re-take", q_dark: "dark", q_blurry: "blurry",
     app_title: "Capture photos", choose_work: "Choose site", gps_wait: "Finding GPS…", gps_none: "No GPS", m: "m",
     st_excavation: "Excavation", st_foundation: "Foundation", st_concrete: "Concrete", st_completed: "Completed",
     pos_start: "Start", pos_middle: "Middle", pos_end: "End", pos_closeup: "Close-up",

@@ -59,6 +59,29 @@
     if (tg.kind === "alignment") return distToAlignment(w, lat, lng);
     return haversine(lat, lng, tg.lat ?? w.sanctioned_lat, tg.lng ?? w.sanctioned_lng);
   }
+  function sunAltitude(lat, lng, date) {
+    const doy = Math.floor((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5);
+    const hour = date.getUTCHours() + date.getUTCMinutes() / 60, g = 2 * Math.PI / 365 * (doy - 1 + (hour - 12) / 24);
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const ha = ((hour * 60 + eq + 4 * lng) / 4 - 180) * Math.PI / 180, la = lat * Math.PI / 180;
+    const cz = Math.sin(la) * Math.sin(decl) + Math.cos(la) * Math.cos(decl) * Math.cos(ha);
+    return 90 - Math.acos(Math.max(-1, Math.min(1, cz))) * 180 / Math.PI;
+  }
+  // quick on-phone check of a captured photo: brightness + sharpness (Laplacian variance on a 320 px copy)
+  function quickQuality(canvas) {
+    const w = 320, h = Math.round(320 * canvas.height / canvas.width), c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); x.drawImage(canvas, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+    let sum = 0;
+    for (let i = 0; i < w * h; i++) { g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; sum += g[i]; }
+    let m = 0, m2 = 0, n = 0;
+    for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) {
+      const i = yy * w + xx, l = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i]; m += l; m2 += l * l; n++;
+    }
+    const lapVar = m2 / n - (m / n) ** 2, mean = sum / (w * h);
+    return { dark: mean < 50, blurry: lapVar < 25, mean, lapVar };
+  }
   const stepName = (s) => s && s.stage ? `${T("st_" + s.stage)} · ${T("pos_" + s.position)}` : "";
   function goText(w) {
     const p = w.step.position;
@@ -129,6 +152,8 @@
       box.classList.add("d-none"); return;
     }
     let extra = `<div class="small"><i class="bi bi-signpost"></i> ${goText(w)}</div><div class="small text-secondary">${T("take3")}</div>`;
+    const sun = sunAltitude(state.pos ? state.pos.lat : w.sanctioned_lat, state.pos ? state.pos.lng : w.sanctioned_lng, new Date());
+    if (sun < -4) extra = `<div class="card-soft bad small">🌙 ${T("night_warn")}</div>` + extra;
     if (s.state === "recapture") {
       extra = `<div class="card-soft bad"><b>⚠ ${T("recap_title")}</b>
         <div class="small mt-1">“${esc(s.instruction)}” <span class="text-secondary">— ${esc(s.reviewed_by || "TDO")}</span></div>
@@ -144,7 +169,7 @@
     $("#slots").innerHTML = SIDES.map((k) => {
       const sl = state.slots[k], needed = need.includes(k);
       if (!needed) return `<div class="slot kept"><span>${T("side")} ${k}</span><b>${T("kept")}</b></div>`;
-      return sl ? `<div class="slot filled"><img src="${sl.url}"><span>${T("side")} ${k}</span><button data-retake="${k}">${T("retake_slot")}</button></div>`
+      return sl ? `<div class="slot filled ${sl.warn ? "warn" : ""}"><img src="${sl.url}"><span>${T("side")} ${k}</span>${sl.warn ? `<b class="slot-warn">⚠ ${T("q_" + sl.warn)}</b>` : ""}<button data-retake="${k}">${T("retake_slot")}</button></div>`
                 : `<div class="slot empty ${nextSide() === k ? "next" : ""}"><span>${T("side")} ${k}</span><i class="bi bi-camera"></i></div>`;
     }).join("");
     $$("[data-retake]").forEach((b) => b.onclick = () => { URL.revokeObjectURL(state.slots[b.dataset.retake].url); delete state.slots[b.dataset.retake]; renderSlots(); });
@@ -186,8 +211,13 @@
   function keepShot(canvas, k, inApp) {
     const p = state.pos, ts = Date.now();
     const meta = { work_id: state.work.work_id, side: k, ts, lat: p ? p.lat : null, lng: p ? p.lng : null, acc: p ? p.acc : null, in_app: inApp };
+    const qq = quickQuality(canvas);   // before the watermark is drawn
     watermark(canvas.getContext("2d"), canvas.width, canvas.height, meta);
-    canvas.toBlob((blob) => { state.slots[k] = { blob, meta, url: URL.createObjectURL(blob) }; renderSlots(); flash(); }, "image/jpeg", 0.88);
+    canvas.toBlob((blob) => {
+      state.slots[k] = { blob, meta, url: URL.createObjectURL(blob), warn: qq.dark ? "dark" : (qq.blurry ? "blurry" : "") };
+      renderSlots(); flash();
+      if (qq.dark || qq.blurry) toast(T(qq.dark ? "warn_dark" : "warn_blurry"), 4500);
+    }, "image/jpeg", 0.88);
   }
   function flash() { const c = $(".cam-wrap"); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 180); }
   $("#fallbackInput").addEventListener("change", (e) => {
@@ -312,7 +342,7 @@
         const r = await fetch("/api/history/", { credentials: "same-origin" });
         if (r.ok) {
           items = await r.json(); await kvSet("history", items);
-          if (window.caches) caches.open("nirmaannetra-v5").then((c) => Promise.all(items.map((h) => h.thumb).filter(Boolean).map((u) => c.match(u).then((m) => m || c.add(u).catch(() => null)))));
+          if (window.caches) caches.open("nirmaannetra-v6").then((c) => Promise.all(items.map((h) => h.thumb).filter(Boolean).map((u) => c.match(u).then((m) => m || c.add(u).catch(() => null)))));
         }
       } catch (e) { /* offline */ }
     }
@@ -440,7 +470,7 @@
     const left = (await qMine()).length;
     if (left && !confirm(T("logout_confirm", left))) return;
     try { await kvSet("works", null); await kvSet("history", null); } catch (err) { /* ignore */ }
-    try { const c = await caches.open("nirmaannetra-v5"); for (const k of await c.keys()) if (/\/api\/|\/field\/$/.test(k.url)) await c.delete(k); } catch (err) { /* ignore */ }
+    try { const c = await caches.open("nirmaannetra-v6"); for (const k of await c.keys()) if (/\/api\/|\/field\/$/.test(k.url)) await c.delete(k); } catch (err) { /* ignore */ }
     localStorage.removeItem("nn_work"); e.target.submit();
   };
 
@@ -451,6 +481,6 @@
     applyLang(); setNet();
     await loadWorks(); renderPending();
     startCamera(); checkGpsPermission(); loadHistory(); loadNotes();
-    setInterval(syncQueue, 20000); setInterval(loadNotes, 45000);
+    setInterval(syncQueue, 20000); setInterval(loadNotes, 45000); setInterval(() => { if (!$("#captureBox").classList.contains("d-none")) renderStep(); }, 300000);
   })();
 })();

@@ -19,6 +19,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.utils import timezone
 
 from core.api import review_submission
@@ -61,18 +62,21 @@ class Command(BaseCommand):
         parser.add_argument("--seed", type=int, default=2026)
 
     def handle(self, *args, **o):
+        ml.train_all()
+        with transaction.atomic():  # all or nothing: a failed seed never leaves half a demo behind
+            self._seed(o)
+
+    def _seed(self, o):
         self.rnd = rnd = random.Random(o["seed"])
         self.seed = o["seed"] * 100
         now = self.now = timezone.now()
-        self.stdout.write("Training models…")
-        ml.train_all()
 
         self.stdout.write("Resetting demo data…")
         for M in (Notification, OfficerAction, Verification, Photo, Submission, AuditLog, Work, Profile, Village, Taluka, Scheme):
             M.objects.all().delete()
         User.objects.filter(is_superuser=False).delete()
-        shutil.rmtree(settings.MEDIA_ROOT / "photos", ignore_errors=True)
-        shutil.rmtree(settings.MEDIA_ROOT / "thumbs", ignore_errors=True)
+        from core.storage import delete_prefix
+        delete_prefix("photos"); delete_prefix("thumbs")
 
         # ---------------- users
         def mk(uname, first, last, role, taluka=None, phone="", desig="", creator=None):
@@ -121,13 +125,13 @@ class Command(BaseCommand):
             w.refresh_from_db(); works.append(w)
 
         # ---------------- what state each site is in (deterministic story)
-        PLANTS = ["location", "old", "reuse", "blurry", "dark", "screen", "not_site", "stage", "reuse"]
+        PLANTS = ["location", "old", "reuse", "blurry", "laptop", "night", "screen", "not_site", "stage", "dark", "reuse"]
         plan = []
         for i, w in enumerate(works):
             r = i % 8
             if r == 0: plan.append(("closed", 14, None))
             elif r in (1, 4): plan.append(("pending_ok", rnd.randint(1, 10), None))
-            elif r in (2, 5, 6): plan.append(("pending_flag", rnd.randint(1, 9), None))
+            elif r in (2, 5, 6, 7) and i % 16 != 7: plan.append(("pending_flag", rnd.randint(1, 9), None))
             elif r == 3: plan.append(("recapture", rnd.randint(1, 8), None))
             else: plan.append(("capture", rnd.randint(0, 9), None))
         flag_i = 0
@@ -158,9 +162,10 @@ class Command(BaseCommand):
         # a few brand-new sites waiting for the TDO to assign a Talati
         for i, (tname, vi) in enumerate([("Botad", 0), ("Gadhada", 1), ("Ranpur", 2)]):
             v = Village.objects.filter(taluka__name=tname)[vi]
-            base = v.works.first()
+            base = v.works.first() or Work.objects.filter(village__taluka__name=tname).first()
+            lat0, lng0 = (base.sanctioned_lat, base.sanctioned_lng) if base else TALUKAS[tname][1:3]
             Work.objects.create(work_id=f"BT-{700 + i:04d}", title=f"Farm pond, {v.name} (new)", scheme=schemes["MGNREGA"], village=v,
-                                work_type="Farm pond", sanctioned_lat=base.sanctioned_lat + 0.004, sanctioned_lng=base.sanctioned_lng + 0.003,
+                                work_type="Farm pond", sanctioned_lat=lat0 + 0.004, sanctioned_lng=lng0 + 0.003,
                                 geofence_m=60, sanctioned_amount=240000)
         # history is "read"; only what still needs attention stays unread (sets to review, re-takes, new sites)
         Notification.objects.update(read_at=now)
@@ -177,8 +182,16 @@ class Command(BaseCommand):
             f"talati_<taluka> and talati_<taluka>2 · audit · admin"))
 
     # ------------------------------------------------------------------
+    def daytime(self, dt):
+        """Same day, between 09:00 and 16:00 local time, never in the future."""
+        loc = timezone.localtime(dt).replace(hour=self.rnd.randint(9, 15), minute=self.rnd.randint(0, 59))
+        while loc > self.now - timedelta(minutes=30):
+            loc -= timedelta(days=1)
+        return loc
+
     def make_set(self, w, seq, when, plant=None):
         rnd = self.rnd
+        when = self.daytime(when)
         st, pos = STEPS[seq]
         sub = Submission.objects.create(work=w, seq=seq, stage=st, position=pos, submitted_by=w.assigned_to, submitted_at=when,
                                         client_uuid=f"seed-{w.work_id}-{seq}")
@@ -195,7 +208,7 @@ class Command(BaseCommand):
             r = w.geofence_m * rnd.uniform(0.15, 0.45)
             lat, lng = offset(tlat, tlng, r * math.cos(ang), r * math.sin(ang))  # three different sides of the site
             cap = when - timedelta(minutes=(3 - side) * 2 + rnd.uniform(0, 1))
-            upl = when + (timedelta(hours=rnd.uniform(1.5, 18)) if rnd.random() < 0.3 else timedelta(minutes=rnd.uniform(1, 20)))
+            upl = min(when + (timedelta(hours=rnd.uniform(1.5, 5)) if rnd.random() < 0.3 else timedelta(minutes=rnd.uniform(1, 20))), self.now)
             in_app, acc = True, rnd.uniform(4, 14)
             if side == bad_side:
                 if plant == "location":
@@ -208,6 +221,15 @@ class Command(BaseCommand):
                     img = synth.make_dark(img); note = "planted:dark"
                 elif plant == "screen":
                     img = synth.make_screen_photo(img, self.seed); note = "planted:screen"; in_app = False
+                elif plant == "laptop":   # camera pointed at a laptop showing a site photo (in-app camera, right place & time)
+                    from core.management.commands.train_quality_models import photo_of_screen
+                    img = photo_of_screen(img, rnd, frame=rnd.random() < 0.5); note = "planted:laptop"
+                elif plant == "night":    # taken at 21:30 with the phone's night mode
+                    loc = timezone.localtime(cap).replace(hour=21, minute=30)
+                    cap = loc if loc < self.now else loc - timedelta(days=1)
+                    upl = min(cap + timedelta(minutes=12), self.now)
+                    f = (img.astype(np.float32) / 255) ** 2.2 * 0.5 * np.array([0.7, 0.9, 1.25])
+                    img = np.clip((f * 3.0 + np.random.normal(0, 0.04, f.shape)) * 255, 0, 255).astype(np.uint8); note = "planted:night"
                 elif plant == "not_site":
                     from sklearn.datasets import load_sample_image
                     img = cv2.cvtColor(load_sample_image("flower.jpg"), cv2.COLOR_RGB2BGR); note = "planted:not_site"

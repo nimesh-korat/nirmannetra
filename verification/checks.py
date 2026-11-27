@@ -224,20 +224,31 @@ def screen_score(gray):
     return round(bezel * (0.5 + 0.5 * moire), 3)
 
 
-def check_quality(bgr, blur_min=60.0, dark_min=45.0, screen_max=0.35):
+def check_quality(bgr, blur_min=40.0, dark_min=45.0, screen_max=0.35, feat=None):
+    """Blur, darkness and photo-of-a-screen. Uses the trained detectors (verification/quality.py) when installed,
+    with simple rules as a safety net."""
+    from . import quality
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     small = cv2.resize(gray, (640, int(640 * gray.shape[0] / gray.shape[1])))
     blur = blur_score(small)
     bright = float(small.mean())
-    scr = screen_score(gray)
+    p75 = float(np.percentile(small, 75))
+    scr = screen_score(gray)                       # dark bezel + moiré rule
+    hd = quality.heads()
+    blur_p = quality.blur_probability(bgr) if hd else None
+    screen_p = quality.screen_probability(bgr, feat) if hd else None
     problems = []
-    if blur < blur_min:
+    too_dark = bright < dark_min or p75 < 60
+    if too_dark:  # a near-black photo can't be judged for blur or screens — just ask for a daylight photo
+        return False, f"Poor quality: too dark (brightness {bright:.0f}) — take it again in daylight", {
+            "blur": blur, "brightness": bright, "screen": 0.0, "blur_p": None, "screen_p": None}
+    if (blur_p is not None and blur_p >= hd["blur_threshold"]) or blur < 15:
+        problems.append("blurry — hold the phone steady and tap to focus" + (f" (blur {blur_p:.2f})" if blur_p is not None else f" (sharpness {blur:.0f})"))
+    elif blur_p is None and blur < blur_min:
         problems.append(f"blurry (sharpness {blur:.0f} < {blur_min:.0f})")
-    if bright < dark_min:
-        problems.append(f"too dark (brightness {bright:.0f})")
-    if scr > screen_max:
-        problems.append(f"looks like a photo of a screen (score {scr:.2f})")
-    extra = {"blur": blur, "brightness": bright, "screen": scr}
+    if scr > screen_max or (screen_p is not None and screen_p >= hd["screen_threshold"]):
+        problems.append("looks like a photo of a laptop / phone / monitor screen" + (f" ({max(scr, screen_p or 0):.2f})"))
+    extra = {"blur": blur, "brightness": bright, "screen": max(scr, screen_p or 0), "blur_p": blur_p, "screen_p": screen_p}
     if problems:
-        return False, "Poor quality: " + ", ".join(problems), extra
-    return True, f"Sharp ({blur:.0f}), well lit ({bright:.0f}), not a photo of a screen", extra
+        return False, "Poor quality: " + "; ".join(problems), extra
+    return True, f"Sharp, well lit ({bright:.0f}), not a photo of a screen", extra

@@ -1,0 +1,39 @@
+{
+  "blur": {
+    "threshold": 0.35,
+    "blurry_caught": 0.987,
+    "sharp_flagged": 0.019
+  },
+  "screen": {
+    "threshold": 0.35,
+    "screen_photos_caught": 1.0,
+    "real_photos_flagged": 0.0,
+    "unseen_real_devices": [
+      [
+        "window_screen",
+        0.14
+      ],
+      [
+        "web_site",
+        0.39
+      ],
+      [
+        "cellular_telephone",
+        0.36
+      ],
+      [
+        "hand-held_computer",
+        0.23
+      ],
+      [
+        "iPod",
+        0.19
+      ],
+      [
+        "home_theater",
+        0.4
+      ]
+    ]
+  },
+  "test_photos": 159
+}

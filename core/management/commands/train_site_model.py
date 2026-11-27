@@ -147,7 +147,8 @@ class Command(BaseCommand):
             from core.models import OfficerAction
             for act in OfficerAction.objects.filter(action="approve").select_related("photo"):
                 if act.photo and not act.photo.note.startswith("planted"):
-                    add(cv2.imread(act.photo.image.path), 1, "pilot")
+                    with act.photo.image.open("rb") as fh:
+                        add(cv2.imdecode(np.frombuffer(fh.read(), np.uint8), cv2.IMREAD_COLOR), 1, "pilot")
         if len(set(y)) < 2:
             self.stderr.write(f"Need both {root}/site and {root}/not_site images (or use --download)")
             return
@@ -169,7 +170,9 @@ class Command(BaseCommand):
             unseen[os.path.basename(f)[10:-4].replace("_", " ")] = {"p_site": round(ex["p_site"], 2), "rejected": not ok}
         metrics["never_seen_devices"] = unseen
         final = LogisticRegression(C=3, max_iter=4000, class_weight="balanced").fit(X, y)
-        joblib.dump({"model": final, "metrics": metrics, "n": int(len(y))}, scene.HEAD)
+        from verification import portable
+        portable.save(scene.HEAD, {"model": portable.LogReg.from_sklearn(final)}, {"metrics": metrics, "n": int(len(y))})
+        scene._head.cache_clear()
         scene._head.cache_clear()
         (Path(settings.NN["MODEL_DIR"]) / "site_metrics.json").write_text(json.dumps(metrics, indent=2))
         self.stdout.write(json.dumps({k: v for k, v in metrics.items() if k != "never_seen_devices"}, indent=1))

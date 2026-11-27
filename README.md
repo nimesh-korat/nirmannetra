@@ -72,8 +72,9 @@ Open that link on the phone (same Wi-Fi) → *Advanced → Proceed* (self-signed
 4. *Map*: filter a Talati or a site; red dashed lines join photos taken outside the allowed radius to their target point.
 5. *Sites & works* → **Add site**: paste coordinates from Google Maps (swapped lat/lng are fixed automatically), tick *Linear work* and click the end point; assign a Talati → the Talati and (for DDO-added sites) the TDO are notified.
 6. *Talatis* → add / edit a Talati, reset a password, move sites to another Talati.
-7. Phone or narrow window: **`talati_gadhada`** at `/field/?demo=1` → pick a site in 📷 *capture* state → the step card shows **Step 9/14 · Concrete · Start** and the distance to the target → take 3 photos → *Upload 3 photos together* → "Sent for approval". `talati_gadhada2` shows a **re-take request** with the TDO's instruction, the kept photos and the one to re-take. 👤 shows the **TDO's contact** with call / WhatsApp.
-8. Sign out, press **Back**: you stay on the login page (no cached dashboard). Sign in and press **Back**: you stay signed in (no login form).
+7. Review queue also shows a **laptop-screen photo** (in-app camera, right GPS — caught by the image AI), a **night photo** (21:30) and blurry / dark ones, each with its reason in English and Gujarati.
+8. Phone or narrow window: **`talati_gadhada`** at `/field/?demo=1` → pick a site in 📷 *capture* state → the step card shows **Step 9/14 · Concrete · Start** and the distance to the target → take 3 photos → *Upload 3 photos together* → "Sent for approval". `talati_gadhada2` shows a **re-take request** with the TDO's instruction, the kept photos and the one to re-take. 👤 shows the **TDO's contact** with call / WhatsApp.
+9. Sign out, press **Back**: you stay on the login page (no cached dashboard). Sign in and press **Back**: you stay signed in (no login form).
 
 ## What's in the prototype
 
@@ -82,7 +83,9 @@ Open that link on the phone (same Wi-Fi) → *Advanced → Proceed* (self-signed
 | Offline Gujarati / Hindi / English field app: step-by-step 3-photo sets, live camera only, GPS + time watermark, IndexedDB queue, auto-sync, history, notifications, TDO contact | `core/templates/core/field.html`, `core/static/field/` | ✅ |
 | Django REST API, role-based access (DDO / TDO / Talati / Audit), strict scoping everywhere | `core/api.py`, `core/roles.py` | ✅ |
 | Location check to the **step's target point** (site / start / middle / end), with GPS-accuracy gate | `verification/pipeline.py` | ✅ |
-| Time · Reuse (SHA-256 + 256-bit pHash + ORB/ECC alignment) · Quality (blur, dark, photo of a screen) | `verification/checks.py` | ✅ |
+| Time · Reuse (SHA-256 + 256-bit pHash + ORB/ECC alignment) | `verification/checks.py` | ✅ |
+| **Quality — trained detectors:** blur (motion, hand-shake, out-of-focus) and **photo of a laptop / phone / monitor screen** (MobileNetV2 features + pixel-grid moiré + colour fringing); too dark | `verification/quality.py`, `manage.py train_quality_models` | ✅ trained on real site photos |
+| **Night:** sun position from the photo's GPS + capture time — photos after sunset / before sunrise are flagged even if night mode made them bright; the field app warns after sunset and marks dark / blurry shots instantly | `verification/quality.py`, field app | ✅ |
 | **Is it a work site?** MobileNetV2 (ONNX, OpenCV) + trained head — rejects a printer / room / flower even at the right GPS | `verification/scene.py` | ✅ trained on real photos |
 | Random Forest: stage (4 PS stages) and risk | `verification/ml.py` | ✅ synthetic bootstrap |
 | K-Means: GPS pattern (road photos bunched at one end; one photo far from the rest) | `verification/ml.py` | ✅ |
@@ -96,7 +99,21 @@ Open that link on the phone (same Wi-Fi) → *Advanced → Proceed* (self-signed
 
 ## "Is it a work site?" model
 
-MobileNetV2 (ImageNet, `ml_models/mobilenetv2-feat.onnx`, run by OpenCV, no GPU) gives 1,280 deep features; a logistic-regression head (`ml_models/site_head.joblib`) gives a *site score*. Trained on 2,172 real photos (construction sites, concrete/road surfaces vs homes, people, animals, documents, products, ImageNet objects). Held-out accuracy **96.9 %**; all 19 never-seen devices (printer, monitor, phone, TV…) rejected. Retrain with pilot photos: `python manage.py train_site_model --download` or `--data <folder with site/ and not_site/> --from-db`.
+MobileNetV2 (ImageNet, `ml_models/mobilenetv2-feat.onnx`, run by OpenCV, no GPU) gives 1,280 deep features; a logistic-regression head (`ml_models/site_head.npz`) gives a *site score*. Trained on 2,172 real photos (construction sites, concrete/road surfaces vs homes, people, animals, documents, products, ImageNet objects). Held-out accuracy **96.9 %**; all 19 never-seen devices (printer, monitor, phone, TV…) rejected. Retrain with pilot photos: `python manage.py train_site_model --download` or `--data <folder with site/ and not_site/> --from-db`.
+
+## Quality detectors (blur, photo of a screen, night)
+
+Trained by `python manage.py train_quality_models --data training_data` (uses the photos fetched by `train_site_model --download`).
+Real site photos are re-blurred (motion 9–25 px, hand-shake, out-of-focus, soft) or re-photographed off a simulated display
+(sub-pixel grid → moiré, perspective, glare, with or without the laptop frame). On 159 held-out real photos:
+
+| | Caught | Genuine photos wrongly flagged |
+|---|---|---|
+| Blurry (motion / shake / out of focus) | 97–100 % | 0–2 % (very mild softness passes) |
+| Photo of a screen (LCD stripes / phone OLED layouts) | 90–100 % (62 % when the screen itself is out of focus) | 0 % — incl. brick walls, fences, tiles, mesh |
+| Night (sun > 4° below the horizon at the photo's GPS & time) | 100 % | 0 % in daylight |
+
+A photo of the laptop / monitor itself (not a site picture on it) is rejected by the "is it a work site?" check.
 
 ## Distance — how it is measured
 
@@ -107,6 +124,7 @@ MobileNetV2 (ImageNet, `ml_models/mobilenetv2-feat.onnx`, run by OpenCV, no GPU)
 ## Deploy free on Render
 
 See **[DEPLOY_RENDER.md](DEPLOY_RENDER.md)** — GitHub → Render Blueprint, about 10 minutes, no server setup.
+Optional: **Supabase** (free) for a permanent database and private photo storage — set `DATABASE_URL` and `NN_S3_*`.
 
 ## Pilot deployment
 
@@ -115,10 +133,15 @@ See **[DEPLOY_RENDER.md](DEPLOY_RENDER.md)** — GitHub → Render Blueprint, ab
 ## Tests
 
 ```bash
-python manage.py test core        # 42 tests: checks, sets & sequence, compulsory instruction, distance, roles, notifications, login/back, pages
+python manage.py test core        # 46 tests: checks, sets & sequence, compulsory instruction, distance, roles, notifications, login/back, pages
 ```
 
 ## Honest limitations
+
+- **Screen detector** is trained on simulated screen photos and real ImageNet device photos; test it with real phone photos of
+  your laptop and retrain if needed. A very blurry photo of a screen (weak moiré) is caught less often — but is then usually
+  flagged as blurry.
+- **Night check** relies on the phone's clock; a manipulated clock is caught only partly (capture vs. upload time).
 
 - **Stage model:** no labelled Botad photos yet — the stage Random Forest is bootstrapped on drawn scenes (`verification/synth.py`). Real-photo accuracy must be measured during the pilot; retrain with `train_models --from-db`.
 - **Work-site model** learned mostly from building-construction photos; about 3 % of genuine rural-works photos may be flagged "not a site" (they go to the officer, not rejected). Retrain with pilot photos.
